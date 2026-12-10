@@ -119,8 +119,10 @@ function end(room, reason, notify = true) {
 
 function applyInput(room, id, msg) {
   if (!room.game) return;
-  if (!Number.isSafeInteger(msg.seq) || msg.seq <= room.sequence[id]) return;
-  room.sequence[id] = msg.seq;
+  if (msg.seq !== undefined) {
+    if (!Number.isSafeInteger(msg.seq) || msg.seq <= room.sequence[id]) return;
+    room.sequence[id] = msg.seq;
+  }
   if (Number.isFinite(msg.direction) || directions.has(msg.direction)) setDirection(room.game, id, msg.direction);
   if (typeof msg.boost === 'boolean') setBoost(room.game, id, msg.boost);
 }
@@ -228,6 +230,7 @@ function host(peer, code, table, mode) {
 async function attach(room, secret, signal) {
   const conn = room.peer.connect(room.target, { label: 'coil-v1', reliable: true, serialization: 'binary' });
   if (!conn) throw err(503, signalMessage);
+  room.dialing = conn;
   // Subscribe before 'open' so the initial snapshot and the welcome stay in order.
   conn.on('data', msg => {
     if (conn !== room.conn || room.closed || !msg) return;
@@ -243,6 +246,7 @@ async function attach(room, secret, signal) {
     return await until(signal, 13_000, () => err(504, iceMessage), (finish, listen) => {
       listen(conn, 'open', () => send(conn, { kind: 'hello', table: room.table, token: secret || '' }));
       listen(conn, 'data', msg => {
+        if (room.closed || signal?.aborted) return finish(err(499, '连接已结束。'));
         if (msg?.kind === 'reject') return finish(err(msg.status, msg.message));
         if (msg?.kind !== 'welcome' || msg.session?.code !== room.code || msg.session.seat !== 'p2') return;
         room.conn = conn;
@@ -260,8 +264,11 @@ async function attach(room, secret, signal) {
       });
     });
   } catch (error) {
-    conn.close();
+    // end() leaves the channel open briefly so an explicit leave can be delivered.
+    if (!room.closed) conn.close();
     throw error;
+  } finally {
+    if (room.dialing === conn) room.dialing = null;
   }
 }
 
@@ -326,7 +333,10 @@ export async function peerPost(path, data = {}, signal) {
   if (!room || room.code !== code) throw err(410, '房间已结束，请重新进入朋友桌。');
   if (data.token !== room.secret) throw err(403, '玩家凭据无效，请重新进入房间。');
   if (action === 'leave') {
-    if (room.role === 'guest') send(room.conn, { kind: 'leave' });
+    if (room.role === 'guest') {
+      send(room.conn, { kind: 'leave' });
+      if (room.dialing !== room.conn) send(room.dialing, { kind: 'leave' });
+    }
     end(room, leftMessage);
     return { ok: true };
   }
@@ -338,7 +348,7 @@ export async function peerPost(path, data = {}, signal) {
   }
   const now = Date.now();
   if (room.conn?.open && now - room.received < 9500) {
-    if (now - room.lastPing > 950 || data.seq !== undefined) {
+    if (now - room.lastPing > 950 || data.direction !== undefined || data.boost !== undefined) {
       const control = { kind: 'sync' };
       if (data.seq !== undefined) control.seq = data.seq;
       if (data.direction !== undefined) control.direction = data.direction;

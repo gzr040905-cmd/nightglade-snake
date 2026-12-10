@@ -1,4 +1,8 @@
 import { peerPost } from "./peer-room.mjs";
+if ("serviceWorker" in navigator && window.isSecureContext) {
+  const site = new URL("./", import.meta.url);
+  navigator.serviceWorker.register(new URL("sw.js", site), {scope:site.href, updateViaCache:"none"}).catch(() => {});
+}
 import { drawArena, getPlayerScreenPosition } from "./arena.js";
 import { createGame, setBoost, setDirection, snapshotGame, stepGame } from "./engine.mjs";
 import { unpackTrail } from "./trail-wire.mjs";
@@ -241,6 +245,9 @@ byId("sound").addEventListener("click", () => {
 updateSound();
 
 async function post(path, data = {}, signal, timeoutMs = 25000) {
+  if (!navigator.onLine && (path.endsWith("/enter") || path.endsWith("/join"))) {
+    throw Object.assign(new Error("当前离线，可以先单人试玩。联网后再和好友入座。"), {status:503});
+  }
   const controller = new AbortController();
   const abort = () => controller.abort();
   if (signal?.aborted) abort();
