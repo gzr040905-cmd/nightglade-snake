@@ -4,11 +4,14 @@ const STEPS = 8;
 const OFFSETS = [0, -0.48, 0.48, -0.98, 0.98, -1.55, 1.55, -2.22, 2.22, -2.8, 2.8];
 const delta = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const balanced = { sight:20, cluster:0.27, clusterCap:2.3, traffic:2.1 };
+const rover = { ...balanced, sight:25 };
+const grazer = { sight:17, cluster:0.54, clusterCap:4.0, traffic:3.8 };
+// Extra pairs use matching foraging strategies on opposite sides of the map.
+// Only b4 cuts lanes. Food races stay limited to the original two opportunists.
 const foragers = {
-  b1: { sight:20, cluster:0.27, clusterCap:2.3, traffic:2.1 },
-  b2: { sight:25, cluster:0.27, clusterCap:2.3, traffic:2.1 },
-  b3: { sight:17, cluster:0.54, clusterCap:4.0, traffic:3.8 },
-  b4: { sight:22, cluster:0.27, clusterCap:2.3, traffic:2.1 }
+  b1:balanced, b2:rover, b3:grazer, b4:{ ...balanced, sight:22 },
+  b5:rover, b6:rover, b7:grazer, b8:grazer, b9:balanced, b10:balanced
 };
 
 function canWinFoodRace(snake, food, others, rules, now) {

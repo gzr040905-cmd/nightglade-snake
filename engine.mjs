@@ -1,33 +1,45 @@
 import { planBotMove } from './bot-brain.mjs';
 import { resumeRewards, rewardView, syncRewards } from './rewards.mjs';
+import { AMBIENT_FOOD_COUNT, BOT_IDS, WORLD_COLS, WORLD_ROWS } from './world.mjs';
 
-const WIDTH = 96, HEIGHT = 64;
 const TAU = Math.PI * 2;
 const DIRS = { right: 0, down: Math.PI / 2, left: -Math.PI, up: -Math.PI / 2 };
 const SPEED = 5.8, BOOST_SPEED = 10.2, TURN_RATE = 3.8;
 const SEGMENT = 0.88, KNOT = SEGMENT / 2, INITIAL_LENGTH = 7;
-const RESPAWN_MS = 1500, RESPAWN_SHIELD_MS = 1200, FOOD_COUNT = 96;
+const RESPAWN_MS = 1500, RESPAWN_SHIELD_MS = 1200;
 const DROP_LIMIT = 80, DROP_LIFETIME_MS = 25_000;
-const STARTS = [
-  ['p1', 34, 32, 0], ['p2', 62, 32, Math.PI],
-  ['b1', 43, 24, -0.4], ['b2', 53, 40, Math.PI - 0.4],
-  ['b3', 29, 41, -0.7], ['b4', 67, 23, Math.PI - 0.7]
-];
-const GLADES = [
+const PLAYER_X = 51, PLAYER_Y = WORLD_ROWS / 2;
+const STARTS = [['p1', PLAYER_X, PLAYER_Y, 0], ['p2', WORLD_COLS-PLAYER_X, PLAYER_Y, Math.PI]];
+const botPairs = [[64.5,36,-0.4], [43.5,61.5,-0.7], [19,22,0.55], [17,72,-0.42], [65,16,0.95]];
+for (const [i, [x,y,angle]] of botPairs.entries()) {
+  STARTS.push([BOT_IDS[2*i], x,y,angle], [BOT_IDS[2*i+1], WORLD_COLS-x,WORLD_ROWS-y,angle+Math.PI]);
+}
+const legacyGlades = [
   [38, 28], [58, 36], [29, 35], [67, 29], [48, 32], [45, 19],
   [51, 45], [16, 18], [80, 46], [18, 49], [78, 15], [47, 53], [49, 11]
 ];
+const glades = [
+  [55,40], [44,53], [68,47], [67,28], [25,27], [27,72], [69,80], [16,47],
+  [37,17], [46,79], [58,66], [59,12], [10,12], [11,84], [37,37]
+].flatMap(([x,y]) => [[x,y], [WORLD_COLS-x,WORLD_ROWS-y]]);
 
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 const squared = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
 const wrap = a => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI;
 const level = score => score >= 16 ? 3 : score >= 6 ? 2 : 1;
 const radius = snake => 0.50 + level(snake.score) * 0.06;
-const inside = (p, margin) =>
-  p.x >= margin && p.y >= margin && p.x <= WIDTH - margin && p.y <= HEIGHT - margin;
+const inside = (p, margin, world) =>
+  p.x >= margin && p.y >= margin && p.x <= world.width - margin && p.y <= world.height - margin;
 const nearestCardinal = a => ['right', 'down', 'left', 'up'][(Math.round(a / (Math.PI / 2)) + 4) % 4];
 const precision = v => Math.round(v * 20) / 20;
 const point = (x, y, angle, d) => ({ x: x + Math.cos(angle) * d, y: y + Math.sin(angle) * d });
+
+const movement = { speed:SPEED, boostSpeed:BOOST_SPEED, turnRate:TURN_RATE, segment:SEGMENT, radius, dropLifetime:DROP_LIFETIME_MS };
+const large = { ...movement, width:WORLD_COLS, height:WORLD_ROWS, foodCount:AMBIENT_FOOD_COUNT, glades };
+const legacy = { ...movement, width:96, height:64, foodCount:96, glades:legacyGlades };
+// Pre-expansion saves have no dimensions. Their coordinates, roster and food
+// density remain valid for the life of that match, including after a restart.
+const worldFor = game => game.cols === WORLD_COLS && game.rows === WORLD_ROWS ? large : legacy;
 
 function spawnAt(snake, x, y, angle, shieldUntil = 0) {
   if (snake.id[0] === 'b') snake.foodGoal = null;
@@ -40,13 +52,13 @@ function spawnAt(snake, x, y, angle, shieldUntil = 0) {
   });
 }
 
-function fruitPatch(count) {
-  const center = GLADES[Math.floor(Math.random() * GLADES.length)];
+function fruitPatch(count, world) {
+  const center = world.glades[Math.floor(Math.random() * world.glades.length)];
   const direction = Math.random() * TAU, offset = Math.sqrt(Math.random()) * 5;
   let { x, y } = point(center[0], center[1], direction, offset);
   if (Math.random() < 0.32) {
-    x = 3 + Math.random() * (WIDTH - 6);
-    y = 3 + Math.random() * (HEIGHT - 6);
+    x = 3 + Math.random() * (world.width - 6);
+    y = 3 + Math.random() * (world.height - 6);
   }
   let angle = Math.random() * TAU;
   const bend = (Math.random() < 0.5 ? -1 : 1) * (0.18 + Math.random() * 0.2);
@@ -62,15 +74,15 @@ function fruitPatch(count) {
   return fruit;
 }
 
-function addFood(game) {
-  let missing = FOOD_COUNT - game.food.reduce((n, f) => n + (f.kind ? 0 : 1), 0);
+function addFood(game, world) {
+  let missing = world.foodCount - game.food.reduce((n, f) => n + (f.kind ? 0 : 1), 0);
   if (missing <= 0) return;
   // A route can ripen one pickup at a time as players eat elsewhere.
   let pending = game.growingPatch ?? [];
   const maxAttempts = missing + 24;
   for (let attempt = 0; missing > 0 && attempt < maxAttempts; attempt++) {
-    if (!pending.length) pending = fruitPatch(Math.random() < 0.6 ? 4 : 1);
-    const blocked = pending.some(p => !inside(p, 2) || game.food.some(f => squared(f, p) < 1.05 ** 2) ||
+    if (!pending.length) pending = fruitPatch(Math.random() < 0.6 ? 4 : 1, world);
+    const blocked = pending.some(p => !inside(p, 2, world) || game.food.some(f => squared(f, p) < 1.05 ** 2) ||
       game.snakes.some(s => s.body.some(b => squared(b, p) < 1.3 ** 2)));
     if (blocked) {
       pending = [];
@@ -84,19 +96,20 @@ function addFood(game) {
 }
 
 export function createGame(now = Date.now(), { players = 2, mode = 'classic' } = {}) {
-  const game = { startedAt: now, lastStepAt: now, mode: mode === 'reward' ? 'reward' : 'classic', snakes: [], food: [] };
+  const game = { cols:WORLD_COLS, rows:WORLD_ROWS, startedAt: now, lastStepAt: now, mode: mode === 'reward' ? 'reward' : 'classic', snakes: [], food: [] };
   for (const [id, x, y, angle] of STARTS) {
     if (players === 1 && id === 'p2') continue;
     const snake = { id, score: 0, kills: 0, bestLength: INITIAL_LENGTH, deathId: 0, lastDeath: null };
     spawnAt(snake, x, y, angle);
+    if (id[0] === 'b') snake.thinkAt = now + BOT_IDS.indexOf(id) * (175 / BOT_IDS.length);
     game.snakes.push(snake);
   }
   // Symmetric opening routes let either human learn steering and reach stage two.
   for (const [dx, dy, value] of [[1.55, 0, 1], [3.0, 0.15, 1], [4.42, 0.62, 1], [5.72, 1.4, 3]]) {
-    game.food.push({ x: 34 + dx, y: 32 + dy, value }, { x: 62 - dx, y: 32 - dy, value });
+    game.food.push({ x: PLAYER_X + dx, y: PLAYER_Y + dy, value }, { x: WORLD_COLS-PLAYER_X-dx, y: PLAYER_Y-dy, value });
   }
-  if (game.mode === 'reward') syncRewards(game, now, WIDTH, HEIGHT);
-  addFood(game);
+  if (game.mode === 'reward') syncRewards(game, now, WORLD_COLS, WORLD_ROWS);
+  addFood(game, large);
   return game;
 }
 
@@ -171,29 +184,24 @@ function advanceBody(snake, dt) {
   snake.bestLength = Math.max(snake.bestLength ?? INITIAL_LENGTH, i);
 }
 
-const botRules = {
-  width:WIDTH, height:HEIGHT, speed:SPEED, boostSpeed:BOOST_SPEED, turnRate:TURN_RATE,
-  segment:SEGMENT, radius, dropLifetime:DROP_LIFETIME_MS
-};
-
-function think(game, snake, now) {
-  const move = planBotMove(game, snake, botRules, now);
+function think(game, snake, now, world) {
+  const move = planBotMove(game, snake, world, now);
   snake.target = wrap(move.angle);
   snake.foodGoal = move.food;
   requestBoost(snake, move.boost);
   snake.thinkAt = now + 175;
 }
 
-function tryRespawn(game, snake, now) {
+function tryRespawn(game, snake, now, world) {
   const others = game.snakes.filter(s => s.alive);
   const exit = SPEED * RESPAWN_SHIELD_MS / 1000;
   const blocked = p => others.some(s => s.body.some(b => squared(b, p) < 2.5 ** 2));
   let escape;
   for (let attempt = 0; attempt < 60; attempt++) {
-    const x = 8 + Math.random() * (WIDTH - 16), y = 8 + Math.random() * (HEIGHT - 16);
+    const x = 8 + Math.random() * (world.width - 16), y = 8 + Math.random() * (world.height - 16);
     let a = Math.random() * TAU;
-    if (!inside(point(x, y, a, BOOST_SPEED * RESPAWN_SHIELD_MS / 1000 + 2), 1)) {
-      a = Math.atan2(HEIGHT / 2 - y, WIDTH / 2 - x);
+    if (!inside(point(x, y, a, BOOST_SPEED * RESPAWN_SHIELD_MS / 1000 + 2), 1, world)) {
+      a = Math.atan2(world.height / 2 - y, world.width / 2 - x);
     }
     let clear = true;
     for (let d = -(INITIAL_LENGTH - 1) * SEGMENT; d <= exit + 2; d += KNOT) {
@@ -228,9 +236,9 @@ function bodyDistanceSquared(head, body, reach) {
   return closest;
 }
 
-function impactFor(snake, live, now) {
+function impactFor(snake, live, now, world) {
   const head = snake.body[0], r = radius(snake);
-  if (!inside(head, r)) return { cause: 'wall', opponent: null };
+  if (!inside(head, r, world)) return { cause: 'wall', opponent: null };
   if (snake.shieldUntil > now) return null;
   let headHit, bodyHit, nearestHead = Infinity, nearestBody = Infinity;
   for (const other of live) {
@@ -240,7 +248,7 @@ function impactFor(snake, live, now) {
       if (d < nearestHead || (d === nearestHead && other.id < headHit.id)) {
         headHit = other; nearestHead = d;
       }
-    } else if (!headHit) {
+    } else if (!headHit && d <= (reach + (other.body.length-1)*SEGMENT + 0.05) ** 2) {
       const distance = bodyDistanceSquared(head, other.body, reach);
       if (distance < nearestBody || (bodyHit && distance === nearestBody && other.id < bodyHit.id)) {
         bodyHit = other; nearestBody = distance;
@@ -251,7 +259,7 @@ function impactFor(snake, live, now) {
   return bodyHit ? { cause: 'body', opponent: bodyHit } : null;
 }
 
-function dropBodies(game, crashed, now) {
+function dropBodies(game, crashed, now, world) {
   // Allocate a bounded number of pickups before walking any corpse. Round-robin
   // gives each simultaneous victim points along its own trail, even next to a giant.
   const batches = crashed.map(snake => ({
@@ -279,8 +287,8 @@ function dropBodies(game, crashed, now) {
       const a = s.body[Math.floor(index)], b = s.body[Math.ceil(index)];
       const mix = index % 1;
       game.food.push({
-        x: precision(clamp(a.x + (b.x - a.x) * mix, 0.7, WIDTH - 0.7)),
-        y: precision(clamp(a.y + (b.y - a.y) * mix, 0.7, HEIGHT - 0.7)),
+        x: precision(clamp(a.x + (b.x - a.x) * mix, 0.7, world.width - 0.7)),
+        y: precision(clamp(a.y + (b.y - a.y) * mix, 0.7, world.height - 0.7)),
         value: Math.floor((i + 1) * value / count) - Math.floor(i * value / count),
         kind: 'drop', droppedAt: now
       });
@@ -288,21 +296,21 @@ function dropBodies(game, crashed, now) {
   }
 }
 
-function simulate(game, now, dt) {
+function simulate(game, now, dt, world) {
   const live = game.snakes.filter(s => s.alive);
   for (const snake of live) {
-    if (snake.id[0] === 'b' && now >= snake.thinkAt) think(game, snake, now);
+    if (snake.id[0] === 'b' && now >= snake.thinkAt) think(game, snake, now, world);
   }
   for (const snake of live) advanceBody(snake, dt);
-  if (game.mode === 'reward') syncRewards(game, now, WIDTH, HEIGHT);
+  if (game.mode === 'reward') syncRewards(game, now, world.width, world.height);
 
   // Resolve all victims before clearing bodies so simultaneous head-ons are fair.
   const crashed = [];
   for (const snake of live) {
-    const impact = impactFor(snake, live, now);
+    const impact = impactFor(snake, live, now, world);
     if (impact) crashed.push({ snake, ...impact });
   }
-  if (crashed.length) dropBodies(game, crashed.map(hit => hit.snake), now);
+  if (crashed.length) dropBodies(game, crashed.map(hit => hit.snake), now, world);
   for (const { snake: s, cause, opponent } of crashed) {
     const { x, y } = s.body[0];
     if (opponent) opponent.kills = (opponent.kills ?? 0) + 1;
@@ -330,9 +338,9 @@ function simulate(game, now, dt) {
     return false;
   });
   for (const snake of game.snakes) {
-    if (!snake.alive && now >= snake.respawnAt) tryRespawn(game, snake, now);
+    if (!snake.alive && now >= snake.respawnAt) tryRespawn(game, snake, now, world);
   }
-  addFood(game);
+  addFood(game, world);
 }
 
 export function stepGame(game, now = Date.now()) {
@@ -340,17 +348,19 @@ export function stepGame(game, now = Date.now()) {
   // Ignore accumulated suspension time for movement, while wall-clock deadlines
   // and the session clock still advance. Each substep moves under one trail knot.
   const ms = Math.min(250, now - game.lastStepAt);
-  if (game.mode === 'reward' && now - game.lastStepAt > ms) resumeRewards(game, now - ms, now, WIDTH, HEIGHT);
+  const world = worldFor(game);
+  if (game.mode === 'reward' && now - game.lastStepAt > ms) resumeRewards(game, now - ms, now, world.width, world.height);
   game.lastStepAt = now;
   const n = Math.ceil(ms / (1000 / 30));
-  for (let i = 1; i <= n; i++) simulate(game, now - ms + ms * i / n, ms / n / 1000);
+  for (let i = 1; i <= n; i++) simulate(game, now - ms + ms * i / n, ms / n / 1000, world);
 }
 
 export function snapshotGame(game, now = Date.now()) {
-  const rewards = game.mode === 'reward' ? rewardView(game, now, WIDTH, HEIGHT) : null;
+  const world = worldFor(game);
+  const rewards = game.mode === 'reward' ? rewardView(game, now, world.width, world.height) : null;
   return {
     mode: game.mode, ...(rewards ? { reward: rewards.status } : {}),
-    cols: WIDTH, rows: HEIGHT, elapsedMs: Math.max(0, Math.floor(now - game.startedAt)),
+    cols: world.width, rows: world.height, elapsedMs: Math.max(0, Math.floor(now - game.startedAt)),
     snakes: game.snakes.map(s => ({
       id: s.id, length: s.body.length, body: s.body.map(p => ({ x: precision(p.x), y: precision(p.y) })),
       angle: Math.trunc(s.angle * 1000) / 1000, dir: nearestCardinal(s.angle), score: s.score,

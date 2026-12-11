@@ -3,9 +3,10 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
   const site = new URL("./", import.meta.url);
   navigator.serviceWorker.register(new URL("sw.js", site), {scope:site.href, updateViaCache:"none"}).catch(() => {});
 }
-import { drawArena, getPlayerScreenPosition } from "./arena.js";
+import { drawArena, getPlayerScreenPosition, snakeColor, snakeName } from "./arena.js";
 import { createGame, setBoost, setDirection, snapshotGame, stepGame } from "./engine.mjs";
 import { unpackTrail } from "./trail-wire.mjs";
+import { BOT_IDS } from "./world.mjs";
 
 const byId = id => document.getElementById(id);
 const arena = byId("arena");
@@ -57,14 +58,10 @@ function feedback(message = "") {
   if (matchMenu.open) setLabel("menuFeedback", message);
 }
 
-function playerName(id) {
-  return id?.startsWith("b") ? "NPC " + id.slice(1) : id?.startsWith("p") ? "玩家 " + id.slice(1) : "对手";
-}
-
 function collisionText(event) {
   if (event?.cause === "wall") return "撞到了花园边界";
-  if (event?.cause === "body") return "撞上了" + playerName(event.opponentId) + "的蛇身";
-  if (event?.cause === "head-on") return "与" + playerName(event.opponentId) + "迎头相撞";
+  if (event?.cause === "body") return "撞上了" + snakeName(event.opponentId) + "的蛇身";
+  if (event?.cause === "head-on") return "与" + snakeName(event.opponentId) + "迎头相撞";
   return "蛇身散开，留下了掉落果";
 }
 
@@ -148,6 +145,11 @@ function fillMeter(id, percent) {
 }
 
 function renderStats(snakes, mine) {
+  const bots = snakes.reduce((n,s) => n + Number(s.id.startsWith("b")), 0);
+  const population = snakes.length ? (snakes.length-bots) + " 位玩家 · " + bots + " 条 NPC" : "";
+  setLabel("rankPopulation", population);
+  setLabel("menuRankTitle", population ? "场上排名 · " + population : "场上排名");
+  setLabel("rulesNpcCount", (snakes.length ? bots : BOT_IDS.length) + " 条 NPC");
   const player = snakes.find(s => s.id === mine);
   setLabel("snakeLength", player ? (player.length ?? player.body.length) + " 节" : "—");
   const score = player?.score ?? 0;
@@ -173,6 +175,7 @@ function renderStats(snakes, mine) {
     if (!row) {
       row = document.createElement("li");
       row.dataset.seat = snake.id;
+      row.style.setProperty("--snake-color", snakeColor(snake.id));
       const name = document.createElement("span");
       const points = document.createElement("strong");
       name.className = "rank-name";
@@ -181,7 +184,7 @@ function renderStats(snakes, mine) {
       rankRows.set(snake.id, row);
     }
     const isMe = snake.id === mine;
-    const label = (snake.id.startsWith("b") ? "NPC " : "玩家 ") + snake.id.slice(1) + (isMe ? " · 我" : "");
+    const label = snakeName(snake.id) + (isMe ? " · 我" : "");
     row.classList.toggle("is-me", isMe);
     if (row.firstChild.textContent !== label) row.firstChild.textContent = label;
     if (row.lastChild.textContent !== String(snake.score)) row.lastChild.textContent = String(snake.score);
@@ -394,7 +397,7 @@ function displayState(data, seat) {
     if (previous && current.kills > previous.kills) {
       const victim = data.game.snakes.find(s => s.lastDeath?.opponentId === seat &&
         s.deathId > (old.game.snakes.find(p => p.id === s.id)?.deathId ?? 0));
-      notice(victim ? "击败了" + playerName(victim.id) : "击败对手");
+      notice(victim ? "击败了" + snakeName(victim.id) : "击败对手");
     } else if (previous && current.stage > previous.stage && current.alive) {
       notice("进化为" + ["芽鳞", "花冠", "星辉"][current.stage - 1]);
     }

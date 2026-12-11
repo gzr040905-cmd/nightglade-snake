@@ -1,16 +1,28 @@
 import { fruitKind, getFruitSprite } from './fruit-art.mjs';
+import { WORLD_COLS, WORLD_ROWS, BOT_IDS } from './world.mjs';
 
-const WORLD = { cols: 96, rows: 64 };
 const TAU = Math.PI * 2;
 const CAPS = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 };
 const SKINS = {
   p1: { skin:"#53dbc2", light:"#d3ffeb", rim:"#1f595b", shade:"#218e86", mark:"#288d8c", fin:"#48b6a2", petal:"#f8afbf" },
   p2: { skin:"#c89aed", light:"#f8e4ff", rim:"#573c6d", shade:"#9568ae", mark:"#9465ad", fin:"#a876bf", petal:"#ffd0bb" },
-  b1: { skin:"#e8b36b", light:"#ffdf9e", rim:"#755640", shade:"#bc8758", mark:"#b38355", fin:"#e9c773", petal:"#ffbd98" },
-  b2: { skin:"#84bfcf", light:"#d2eef2", rim:"#3b637e", shade:"#6592af", mark:"#658da7", fin:"#87b0c7", petal:"#f4c0d9" },
-  b3: { skin:"#ed9e95", light:"#ffd9ba", rim:"#815662", shade:"#be777e", mark:"#c87c7d", fin:"#e7a58d", petal:"#ffe0a0" },
-  b4: { skin:"#a6cb9d", light:"#dcf1bd", rim:"#46665b", shade:"#749b80", mark:"#7d9c7d", fin:"#99ba88", petal:"#f3c0cc" }
+  b1: { name:"蜜杏", skin:"#e8b36b", light:"#ffdf9e", rim:"#755640", shade:"#bc8758", mark:"#b38355", fin:"#e9c773", petal:"#ffbd98" },
+  b2: { name:"雨青", skin:"#84bfcf", light:"#d2eef2", rim:"#3b637e", shade:"#6592af", mark:"#658da7", fin:"#87b0c7", petal:"#f4c0d9" },
+  b3: { name:"珊瑚", skin:"#ed9e95", light:"#ffd9ba", rim:"#815662", shade:"#be777e", mark:"#c87c7d", fin:"#e7a58d", petal:"#ffe0a0" },
+  b4: { name:"青苔", skin:"#a6cb9d", light:"#dcf1bd", rim:"#46665b", shade:"#749b80", mark:"#7d9c7d", fin:"#99ba88", petal:"#f3c0cc" },
+  b5: { name:"晴蓝", skin:"#659af0", light:"#e0efff", rim:"#354f89", shade:"#4a71b4", mark:"#4b6bb2", fin:"#789cdb", petal:"#fff0b0" },
+  b6: { name:"桑葚", skin:"#cf73a1", light:"#ffe2ed", rim:"#663551", shade:"#a04d79", mark:"#974874", fin:"#c56c94", petal:"#ffdeb6" },
+  b7: { name:"金盏", skin:"#eed660", light:"#fff5b8", rim:"#766231", shade:"#c4a846", mark:"#aa9145", fin:"#d4b850", petal:"#edc8ab" },
+  b8: { name:"山栗", skin:"#af7857", light:"#ffddad", rim:"#593c35", shade:"#8f5b40", mark:"#80503c", fin:"#c18d64", petal:"#f3c2b8" },
+  b9: { name:"鸢尾", skin:"#9787ce", light:"#eae5ff", rim:"#504570", shade:"#7865a5", mark:"#705f9a", fin:"#a18fcb", petal:"#fcd9c4" },
+  b10: { name:"松针", skin:"#539a65", light:"#d2eaa8", rim:"#35593e", shade:"#3e7a55", mark:"#376b4d", fin:"#72a66e", petal:"#f4d7a4" }
 };
+export function snakeColor(id) { return SKINS[id]?.skin??"#bec8aa"; }
+export function snakeName(id) {
+  if(SKINS[id]?.name)return "NPC "+id.slice(1)+" · "+SKINS[id].name;
+  if(id?.startsWith("p"))return "玩家 "+id.slice(1);
+  return id?.startsWith("b")?"NPC "+id.slice(1):"对手";
+}
 const clamp = (n,lo,hi) => Math.max(lo,Math.min(hi,n));
 const mix = (a,b,t) => a+(b-a)*t;
 function angleMix(a,b,t) { return a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t; }
@@ -99,20 +111,30 @@ function meadowDetail(c,cols,rows) {
   }
 }
 
+const previewCenter={x:WORLD_COLS/2,y:WORLD_ROWS/2};
 function pose(id,coords,angle,stage=1) {
-  return {id,angle,stage,alive:true,score:0,body:coords.map(([x,y])=>({x,y}))};
+  const body=coords.map(([dx,dy])=>({x:previewCenter.x+dx,y:previewCenter.y+dy}));
+  return {id,angle,stage,alive:true,score:0,body};
+}
+function previewBot(id,index) {
+  const angle=index*2.4-1.04,radius=index<4?7.4:17+index%3;
+  const x=radius*Math.cos(angle),y=radius*Math.sin(angle)*.84;
+  const heading=angle+2.2;
+  const coords=Array.from({length:7},(_,i)=>{
+    const along=-i*.66,bend=Math.sin(i*.56)*.19*i;
+    return [x+along*Math.cos(heading)-bend*Math.sin(heading),y+along*Math.sin(heading)+bend*Math.cos(heading)];
+  });
+  return pose(id,coords,heading,index%4===3?2:1);
 }
 const LOBBY={
-  ...WORLD,elapsedMs:0,
+  cols:WORLD_COLS,rows:WORLD_ROWS,elapsedMs:0,
   snakes:[
-    pose("b1",[[53.4,26.8],[54.1,26.5],[54.9,26.0],[55.4,25.3],[55.9,25.1],[56.7,25.15]],2.82,1),
-    pose("b2",[[40.7,37],[40,37.2],[39.2,37.8],[38.5,38.1],[37.75,37.9],[37.3,37.4]],-.17,1),
-    pose("b3",[[60.2,31],[60.6,30.4],[60.4,29.6],[59.8,29.2],[59,29.2]],2.22,1),
-    pose("b4",[[48.1,40],[48.9,40.2],[49.7,40],[50.25,39.35],[50.9,39]],-2.91,2),
-    pose("p1",[[46.25,30.4],[45.45,30.45],[44.6,30.3],[43.9,29.77],[43.55,28.9],[43.5,28.0],[43.1,27.27],[42.33,26.87],[41.42,26.86],[40.63,27.24],[40.11,27.99],[39.97,28.8],[40.17,29.68],[40.76,30.38],[41.03,31.25],[40.8,32.08],[40.18,32.67],[39.3,32.85],[38.45,32.61]],-.08,3),
-    pose("p2",[[50.52,33.36],[51.36,33.5],[52.23,33.37],[52.94,32.88],[53.2,32.02],[53.55,31.24],[54.3,30.81],[55.2,30.83],[56.0,31.23],[56.48,31.96],[56.5,32.88],[56.08,33.65],[55.36,34.15],[54.53,34.47],[54.04,35.2],[54.19,36.07],[54.86,36.66],[55.7,36.75],[56.5,36.43]],-2.96,2)
+    ...BOT_IDS.map(previewBot),
+    pose("p1",[[-1.75,-1.6],[-2.55,-1.55],[-3.4,-1.7],[-4.1,-2.23],[-4.45,-3.1],[-4.5,-4],[-4.9,-4.73],[-5.67,-5.13],[-6.58,-5.14],[-7.37,-4.76],[-7.89,-4.01],[-8.03,-3.2],[-7.83,-2.32],[-7.24,-1.62],[-6.97,-0.75],[-7.2,0.08],[-7.82,0.67],[-8.7,0.85],[-9.55,0.61]],-.08,3),
+    pose("p2",[[2.52,1.36],[3.36,1.5],[4.23,1.37],[4.94,0.88],[5.2,0.02],[5.55,-0.76],[6.3,-1.19],[7.2,-1.17],[8,-0.77],[8.48,-0.04],[8.5,0.88],[8.08,1.65],[7.36,2.15],[6.53,2.47],[6.04,3.2],[6.19,4.07],[6.86,4.66],[7.7,4.75],[8.5,4.43]],-2.96,2)
   ],
-  food:[[48.1,31.15,3],[47.45,31.75,1],[48.9,31.55,1],[46.8,26.6,1],[47.35,26.9,1],[45.4,35.3,1],[44.75,35.65,1],[45.9,35.68,1],[51.35,28.65,3],[51.9,29,1],[37.1,29.8,1],[37.7,29.6,1],[58.35,34.1,1],[58.7,34.65,1],[41.4,34.25,3],[51.05,37.7,1],[51.6,38,1]].map(([x,y,value])=>({x,y,value}))
+  food:[[0.1,-0.85,3],[-0.55,-0.25,1],[0.9,-0.45,1],[-1.2,-5.4,1],[-0.65,-5.1,1],[-2.6,3.3,1],[-3.25,3.65,1],[-2.1,3.68,1],[3.35,-3.35,3],[3.9,-3,1],[-10.9,-2.2,1],[-10.3,-2.4,1],[10.35,2.1,1],[10.7,2.65,1],[-6.6,2.25,3],[3.05,5.7,1],[3.6,6,1]]
+    .map(([dx,dy,value])=>({x:previewCenter.x+dx,y:previewCenter.y+dy,value}))
 };
 function cat(a,b,c,d,t) {
   return b+.5*t*((c-a)+t*(2*a-5*b+4*c-d+t*(-a+3*b-3*c+d)));
@@ -419,8 +441,8 @@ function resources(doc) {
     const c=atlas.getContext("2d");
     c.drawImage(image,0,0);
     c.fillStyle="#dfd1ae40";c.fillRect(0,0,atlas.width,atlas.height);
-    c.scale(atlas.width/WORLD.cols,atlas.height/WORLD.rows);
-    meadowDetail(c,WORLD.cols,WORLD.rows);
+    c.scale(atlas.width/WORLD_COLS,atlas.height/WORLD_ROWS);
+    meadowDetail(c,WORLD_COLS,WORLD_ROWS);
     shared.photo=atlas;
     shared.terrain=null;
   };
@@ -484,7 +506,7 @@ function viewport(v,width,height,scene,seat,preview,blend,dt,reset) {
   const zoom=width/worldWidth,worldHeight=height/zoom;
   let x=v.camera?.x??scene.cols/2,y=v.camera?.y??scene.rows/2;
   const actor=v.actors.get(seat),s=actor?.current;
-  if(preview){x=48;y=32.1;}
+  if(preview){x=previewCenter.x;y=previewCenter.y;}
   else if(s?.alive&&s.body[0]){
     const previous=actor.previous?.body[0],head=s.body[0];
     const headX=previous?mix(previous.x,head.x,blend):head.x;
@@ -699,7 +721,7 @@ function fruitBearing(ctx,target,head,right,top) {
 }
 function minimap(ctx,v,scene,seat,width) {
   const cam=v.camera;
-  const w=width<480?clamp(width*.21,68,82):92,h=w*scene.rows/scene.cols;
+  const w=width<480?clamp(width*.238,74,90):100,h=w*scene.rows/scene.cols;
   const x=width-w-(width<480?10:13),y=width<480?10:13;
   const photo=v.shared.photo||v.shared.terrain;if(!photo)return;
   ctx.save();
@@ -716,15 +738,19 @@ function minimap(ctx,v,scene,seat,width) {
   const local=v.actors.get(seat);
   const head=local?.scene===scene&&local.used&&local.current.alive?local.path[0]:null;
   const target=v.bonuses.length?rewardRadar(ctx,v,head,x,y,sx,sy):null;
-  for(const s of scene.snakes){
-    if(!s.alive||!s.body[0])continue;
-    const pos=s.body[0],mx=x+pos.x*sx,my=y+pos.y*sy;
+  function markSnake(s){
+    if(!s?.alive||!s.body[0])return;
     const own=s.id===seat,other=s.id==="p1"||s.id==="p2";
     const r=own?2.8:other?2.1:1.45;
+    const inset=r+(own?2.9:1.4),pos=own&&head?head:s.body[0];
+    const mx=clamp(x+pos.x*sx,x+inset,x+w-inset),my=clamp(y+pos.y*sy,y+inset,y+h-inset);
     ellipse(ctx,"#35473c",mx,my,r+1.2,r+1.2);
-    ellipse(ctx,other?SKINS[s.id].skin:"#ffc080",mx,my,r,r);
+    ellipse(ctx,snakeColor(s.id),mx,my,r,r);
     if(own){ctx.strokeStyle="#ffffe4";ctx.lineWidth=1.15;ctx.beginPath();ctx.arc(mx,my,r+2.2,0,TAU);ctx.stroke();}
   }
+  for(const s of scene.snakes)if(s.id!=="p1"&&s.id!=="p2")markSnake(s);
+  for(const s of scene.snakes)if(s.id!==seat&&(s.id==="p1"||s.id==="p2"))markSnake(s);
+  if(local?.scene===scene)markSnake(local.current);
   ctx.restore();
   if(target)fruitBearing(ctx,target,head,x+w+3,y+h+6);
 }

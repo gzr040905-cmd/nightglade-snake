@@ -221,6 +221,10 @@ h1 { margin: 6px 0 9px; color: #143f30; font: 700 clamp(52px, 5.2vw, 84px)/1.12 
 .desk-boost { width: 100%; margin-top: 11px; color: #755019; background: #faedc4; border-color: #c5ac70; user-select: none; touch-action: none; }
 kbd { border: 1px solid #bc9859; padding: 0 3px; border-radius: 3px; font: 11px/1.4 var(--mono), var(--font); }
 #rankList { padding: 0; list-style: none; margin-top: 11px; counter-reset: ranks; }
+.rank-panel > header { flex-wrap: wrap; row-gap: 2px; }
+#rankPopulation { margin-left: auto; color: var(--muted); font-size: 11px; white-space: nowrap; }
+#rankList .rank-name { display: inline-flex; align-items: center; gap: 7px; }
+#rankList .rank-name::before { content: ""; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--snake-color); box-shadow: 0 0 0 1px #3c524680; }
 #rankList li { counter-increment: ranks; display: flex; align-items: center; gap: 9px; min-height: 30px; border-top: 1px solid var(--soft-line); color: #4c6356; font-size: 12px; }
 #rankList li::before { content: counter(ranks); width: 15px; color: #627260; font: 12px var(--mono); }
 #rankList .is-me { color: var(--mint); font-weight: 700; }
@@ -249,7 +253,7 @@ dialog::backdrop { background: #1d493963; }
 .menu-guide { margin-bottom: 12px; }
 .menu-guide summary, .menu-rank summary { min-height: 44px; padding: 11px 0; cursor: pointer; color: #315b4c; font-size: 13px; }
 .menu-rank { border-bottom: 1px solid var(--line); }
-#menuRankSlot .rank-panel { display: block; max-height: min(26dvh, 170px); overflow-y: auto; overscroll-behavior: contain; padding: 0 8px 7px 0; border: 0; border-radius: 0; background: none; }
+#menuRankSlot .rank-panel { display: block; padding: 0 8px 7px 0; border: 0; border-radius: 0; background: none; }
 #menuRankSlot .rank-panel > header { display: none; }
 #menuRankSlot #rankList { margin: 0; }
 .menu-guide summary > i { display: inline-block; vertical-align: -.2em; width: 15px; height: 15px; margin-right: 6px; }

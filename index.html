@@ -109,7 +109,7 @@
       </div>
     </section>
     <aside class="match-rail">
-      <section class="rank-panel panel"><header class="section-heading"><i data-icon="podium"></i><h2>场上排名</h2></header><ol id="rankList" aria-label="场上实时排名"></ol></section>
+      <section class="rank-panel panel"><header class="section-heading"><i data-icon="podium"></i><h2>场上排名</h2><span id="rankPopulation"></span></header><ol id="rankList" aria-label="场上实时排名"></ol></section>
       <section class="guide panel">
         <header class="section-heading"><i data-icon="berry"></i><h2>果实图鉴</h2></header>
         <div class="fruit-sheet" id="fruitGuide">
@@ -146,7 +146,7 @@
   <div class="dialog-inner">
     <div class="section-heading"><i data-icon="gamepad"></i><h2 id="matchMenuTitle">对局菜单</h2></div>
     <output id="menuStats" class="menu-stats" aria-live="off"></output>
-    <details class="menu-rank"><summary>场上排名</summary><div id="menuRankSlot"></div></details>
+    <details class="menu-rank"><summary id="menuRankTitle">场上排名</summary><div id="menuRankSlot"></div></details>
     <details class="menu-fruit"><summary><i data-icon="berry"></i>果实图鉴</summary><div class="fruit-sheet" data-fruit-guide-copy></div></details>
     <details class="menu-guide"><summary><i data-icon="compass"></i>操控提示</summary><p>手机用左手拖动摇杆转向，右手按住冲刺。电脑可移动鼠标，或按住 Q / E 盘旋，用空格冲刺。</p></details>
     <button id="resumeMatch" class="action primary" type="button">返回对局</button>
@@ -162,7 +162,7 @@
   <form method="dialog" class="dialog-inner">
     <div class="section-heading"><i data-icon="book"></i><h2 id="rulesTitle">玩法说明</h2></div>
     <dl class="rules">
-      <dt>进入花园</dt><dd>单人试玩会立即开始。双人开房后，把邀请发给好友，两人到齐后三秒开赛。四条 NPC 蛇会一起争抢食物。</dd>
+      <dt>进入花园</dt><dd>单人试玩会立即开始。双人开房后，把邀请发给好友，两人到齐后三秒开赛。场上有<span id="rulesNpcCount">多条 NPC</span> 蛇和你一起争抢水果。</dd>
       <dt>固定朋友桌</dt><dd>收藏邀请链接，两人下次打开同一个链接就能再开一局。</dd>
       <dt>盘旋转向</dt><dd>手机上拖动摇杆，沿摇杆外缘绕一圈，蛇就会跟着转圈，也可以直接拖动场地。电脑移动鼠标引导蛇头，按住 Q / E 向左或向右盘旋，WASD 和方向键也能操控。</dd>
       <dt>果实图鉴</dt><dd class="fruit-sheet" data-fruit-guide-copy></dd>

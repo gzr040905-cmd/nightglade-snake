@@ -2,7 +2,7 @@
 // less than one unit apart, so two printable characters carry a whole step.
 const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 const units = 20;
-const threshold = 128;
+const threshold = 12;
 
 export function packTrail(snake) {
   const { body } = snake;
