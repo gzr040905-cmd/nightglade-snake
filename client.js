@@ -12,6 +12,9 @@ const arena = byId("arena");
 const entry = byId("entry");
 const input = byId("roomInput");
 const roomPanel = byId("roomPanel");
+const matchMenu = byId("matchMenu");
+const rankPanel = byId("rankList").closest(".rank-panel");
+const rankHome = rankPanel.parentElement;
 const overlay = byId("overlay");
 const errorText = byId("errorText");
 const roomKey = "coil-peer-room-v1:" + new URL("./", import.meta.url).pathname;
@@ -26,6 +29,10 @@ const directionKeys = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", Arr
 let room = null;
 let soloGame = null;
 let soloTimer;
+let soloElapsed = 0;
+let soloFrameTime = 0;
+let noticeTimer;
+let personalBest = 0;
 let entering = false;
 let state = null;
 let connection = null;
@@ -40,8 +47,46 @@ let lastHud = -Infinity;
 const coarsePointer = matchMedia("(pointer: coarse)");
 const rankRows = new Map();
 try { sound = localStorage.getItem("coil-club-sound") === "on"; } catch {}
+try {
+  const value = Number(localStorage.getItem("coil-longest-snake"));
+  if (Number.isSafeInteger(value) && value > 0) personalBest = value;
+} catch {}
 
-function feedback(message = "") { errorText.textContent = message; }
+function feedback(message = "") {
+  errorText.textContent = message;
+  if (matchMenu.open) setLabel("menuFeedback", message);
+}
+
+function playerName(id) {
+  return id?.startsWith("b") ? "NPC " + id.slice(1) : id?.startsWith("p") ? "玩家 " + id.slice(1) : "对手";
+}
+
+function collisionText(event) {
+  if (event?.cause === "wall") return "撞到了花园边界";
+  if (event?.cause === "body") return "撞上了" + playerName(event.opponentId) + "的蛇身";
+  if (event?.cause === "head-on") return "与" + playerName(event.opponentId) + "迎头相撞";
+  return "蛇身散成了晶莓";
+}
+
+function notice(message = "") {
+  clearTimeout(noticeTimer);
+  setLabel("matchNotice", message);
+  if (message) noticeTimer = setTimeout(() => setLabel("matchNotice", ""), 1900);
+}
+
+function rememberLength(length) {
+  if (!(length > personalBest)) return;
+  personalBest = length;
+  try { localStorage.setItem("coil-longest-snake", String(length)); } catch {}
+}
+
+function updateMenu() {
+  const me = state?.game?.snakes.find(s => s.id === playerSeat());
+  const stats = me ? `本局最长  ${me.bestLength ?? me.length} 节\n击败  ${me.kills ?? 0} 条　·　得分  ${me.score}` : "等待开赛";
+  setLabel("menuStats", stats);
+  setLabel("matchMenuTitle", soloGame ? "单人已暂停" : "对战菜单");
+  byId("menuInvite").hidden = !room;
+}
 
 function clock(ms) {
   const seconds = Math.max(0, Math.floor(ms / 1000));
@@ -59,7 +104,8 @@ function paint(time = performance.now()) {
 
 function liveFrame(time) {
   animationFrame = 0;
-  if (document.hidden || state?.phase !== "playing" || (!soloGame && !online)) return;
+  if (document.hidden || state?.phase !== "playing" || (!soloGame && !online) ||
+      (soloGame && (matchMenu.open || byId("rulesDialog").open))) return;
   const minimumFrameMs = coarsePointer.matches ? 1000 / 30 : 1000 / 60;
   if (time - lastPaint >= minimumFrameMs - 1) {
     paint(time);
@@ -151,6 +197,8 @@ function render() {
   const playing = phase === "playing";
   if (phase !== previousPhase) document.body.dataset.phase = phase;
   if (document.body.dataset.mode !== mode) document.body.dataset.mode = mode;
+  if (mode === "lobby") setLabel("runBest", personalBest ? `个人最长 · ${personalBest} 节` : "");
+  if (matchMenu.open) updateMenu();
   entry.hidden = mode !== "lobby";
   roomPanel.hidden = !room;
   byId("soloPanel").hidden = !soloGame;
@@ -159,7 +207,8 @@ function render() {
   setLabel("lobbyTitle", soloGame ? "单人试玩" : room?.table ? "固定朋友桌" : room ? "对战房间" : "对战大厅");
   byId("tableAction").hidden = !tableTarget || mode !== "lobby";
   byId("tableHint").hidden = !room?.table;
-  setLabel("scoreTwoLabel", soloGame ? "NPC 最高" : "玩家 2");
+  setLabel("scoreOneLabel", mySeat === "p1" ? "我" : room ? "对手" : "玩家 1");
+  setLabel("scoreTwoLabel", soloGame ? "NPC 最高" : mySeat === "p2" ? "我" : room ? "对手" : "玩家 2");
   setLabel("timeText", clock(playing ? state.game?.elapsedMs ?? 0 : 0));
   const matchMode = state?.game?.mode ?? state?.mode ?? room?.mode;
   setLabel("roomMode", matchMode === "reward" ? "奖励模式" : "经典模式");
@@ -198,7 +247,9 @@ function render() {
   if (room && !online && state) flag("连接中断", "正在重新加入房间…");
   else if (phase === "countdown") flag(String(state.countdown), "准备出发");
   else if (playing && !state.game?.snakes.find(s => s.id === mySeat)?.alive) {
-    flag("即将重生", "留意你在棋盘上的新位置");
+    const me = state.game.snakes.find(s => s.id === mySeat);
+    const seconds = Math.ceil((me?.respawnInMs ?? 1500) / 100) / 10;
+    flag(collisionText(me?.lastDeath), `${seconds.toFixed(1)} 秒后重生`);
   } else flag();
   syncCanvas();
   const gamePhases = ["countdown", "playing"];
@@ -223,17 +274,19 @@ function unlockAudio() {
     if (audio.state === "suspended") audio.resume().catch(() => {});
   } catch {}
 }
-function tone(frequency, duration = 0.08) {
+function tone(frequency, duration = 0.08, delay = 0) {
   if (!sound || audio?.state !== "running") return;
   const osc = audio.createOscillator();
   const gain = audio.createGain();
-  osc.type = "square";
-  osc.frequency.value = frequency;
-  gain.gain.setValueAtTime(0.035, audio.currentTime);
-  gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + duration);
+  const at = audio.currentTime + delay;
+  osc.type = "triangle";
+  osc.frequency.setValueAtTime(frequency, at);
+  gain.gain.setValueAtTime(0.001, at);
+  gain.gain.exponentialRampToValueAtTime(0.065, at + 0.009);
+  gain.gain.exponentialRampToValueAtTime(0.001, at + duration);
   osc.connect(gain).connect(audio.destination);
-  osc.start();
-  osc.stop(audio.currentTime + duration);
+  osc.start(at);
+  osc.stop(at + duration);
 }
 byId("sound").addEventListener("click", () => {
   sound = !sound;
@@ -284,6 +337,8 @@ function storeRoom(session) {
 }
 function clearRoom(message, forgetTable = true) {
   clearTimeout(offlineTimer);
+  notice();
+  if (matchMenu.open) matchMenu.close();
   releaseControls(false);
   if (connection) {
     connection.controller.abort();
@@ -316,6 +371,7 @@ function receive(data, session) {
     clearRoom(leaving ? "已离开房间" : data.reason || "房间已关闭");
     return;
   }
+  if (online && data === state) return;
   clearTimeout(offlineTimer);
   const reconnected = !online && data.phase === "playing";
   online = true;
@@ -327,21 +383,32 @@ function receive(data, session) {
 function displayState(data, seat) {
   const old = state;
   state = data;
+  const mine = data.game?.snakes.find(s => s.id === seat);
+  if (mine) rememberLength(mine.bestLength ?? mine.length);
   if (state.phase === "countdown" && old?.countdown !== state.countdown) tone(360);
   else if (state.phase === "playing" && old?.phase === "countdown") tone(720, .15);
   else if (state.phase === "playing" && old?.game) {
     const previous = old.game.snakes.find(s => s.id === seat);
-    const current = data.game.snakes.find(s => s.id === seat);
-    if (previous?.alive && !current?.alive) {
+    const current = mine;
+    if (!current) return;
+    if (previous && current.kills > previous.kills) {
+      const victim = data.game.snakes.find(s => s.lastDeath?.opponentId === seat &&
+        s.deathId > (old.game.snakes.find(p => p.id === s.id)?.deathId ?? 0));
+      notice(victim ? "击败了" + playerName(victim.id) : "击败对手");
+    } else if (previous && current.stage > previous.stage && current.alive) {
+      notice("进化为" + ["芽鳞", "花冠", "星辉"][current.stage - 1]);
+    }
+    if (previous?.alive && !current.alive) {
       for (const source of [...boostSources]) boostState(source, false);
       tone(100, .16);
     }
     else if (previous && !previous.alive && current?.alive) {
+      if (current.shieldMs > 0) notice("已重生 · 护盾生效");
       sentAngle = null;
       if (stick && Number.isFinite(stick.angle)) steer(stick.angle);
       else if (keyboardDirections.size) steerFromKeys();
     }
-    else if (current?.stage > previous?.stage) { tone(720, .22); tone(1080, .26); }
+    else if (current?.stage > previous?.stage) { tone(698, .15); tone(1047, .22, .08); }
     else if (current?.score > previous?.score) tone(800);
   }
   const now = performance.now();
@@ -357,21 +424,28 @@ function startSolo() {
   input.blur();
   unlockAudio();
   feedback();
-  const now = performance.now();
-  const game = createGame(now, {players:1, mode:selectedMode()});
+  soloFrameTime = performance.now();
+  soloElapsed = 0;
+  const game = createGame(soloElapsed, {players:1, mode:selectedMode()});
   soloGame = game;
-  displayState({phase:"playing", game:snapshotGame(game, now)}, "p1");
+  displayState({phase:"playing", game:snapshotGame(game, soloElapsed)}, "p1");
   soloTimer = window.setInterval(() => {
     const tick = performance.now();
+    const delta = Math.min(250, tick - soloFrameTime);
+    soloFrameTime = tick;
+    if (document.hidden || matchMenu.open || byId("rulesDialog").open) return;
+    soloElapsed += delta;
     if (rotationKeys.size) rotateFromKeys(tick);
-    stepGame(game, tick);
-    displayState({phase:"playing", game:snapshotGame(game, tick)}, "p1");
+    stepGame(game, soloElapsed);
+    displayState({phase:"playing", game:snapshotGame(game, soloElapsed)}, "p1");
   }, 1000 / 30);
 }
 
 function endSolo() {
   if (!soloGame) return;
   releaseControls();
+  notice();
+  if (matchMenu.open) matchMenu.close();
   clearInterval(soloTimer);
   soloGame = state = null;
   feedback("已结束试玩");
@@ -421,9 +495,9 @@ async function syncRoom(link) {
   }
   if (connection !== link) return;
   const elapsed = performance.now() - link.started;
-  let period = state?.phase === "playing" ? 90 : state?.phase === "countdown" ? 320 : 850;
+  let period = state?.phase === "playing" ? 66 : state?.phase === "countdown" ? 320 : 850;
   if (document.hidden) period = 4000;
-  if (link.pending) period = 80;
+  if (link.pending) period = INPUT_SYNC_MS;
   const delay = link.failures ? Math.min(2500, 350 * 2 ** Math.min(3, link.failures - 1)) : Math.max(0, period - elapsed);
   scheduleSync(link, delay);
 }
@@ -548,6 +622,30 @@ async function copyInvite() {
   if (room === session) feedback(copied ? "邀请链接已复制，发给好友即可。" : "请复制邀请链接 " + link.href);
 }
 byId("copyInvite").addEventListener("click", copyInvite);
+byId("matchInfo").addEventListener("click", () => {
+  if (!room && !soloGame) return;
+  releaseControls();
+  updateMenu();
+  setLabel("menuFeedback", "");
+  byId("menuRankSlot").append(rankPanel);
+  matchMenu.showModal();
+});
+matchMenu.addEventListener("close", () => {
+  rankHome.prepend(rankPanel);
+});
+byId("resumeMatch").addEventListener("click", () => matchMenu.close());
+byId("menuInvite").addEventListener("click", copyInvite);
+byId("menuExit").addEventListener("click", () => {
+  matchMenu.close();
+  if (soloGame) endSolo();
+  else if (room) byId("leaveDialog").showModal();
+});
+for (const dialog of [matchMenu, byId("rulesDialog")]) {
+  dialog.addEventListener("close", () => {
+    soloFrameTime = performance.now();
+    syncCanvas();
+  });
+}
 byId("help").addEventListener("click", () => { releaseControls(); byId("rulesDialog").showModal(); });
 byId("closeRules").addEventListener("click", event => {
   event.preventDefault();
@@ -582,7 +680,8 @@ byId("confirmLeave").addEventListener("click", async () => {
     clearRoom("已离开房间");
   }
 });
-const INTERVAL = 1000 / 15;
+const INTERVAL = 1000 / 30;
+const INPUT_SYNC_MS = 33;
 const keyboardDirections = new Map();
 const rotationKeys = new Set();
 let rotationAngle = 0;
@@ -602,7 +701,7 @@ let sequence = 0;
 
 function canSteer() {
   return state?.phase === "playing" && (soloGame || online) && !document.hidden &&
-    !byId("rulesDialog").open && !byId("leaveDialog").open;
+    !matchMenu.open && !byId("rulesDialog").open && !byId("leaveDialog").open;
 }
 
 function sendControl(change) {
@@ -619,7 +718,7 @@ function sendControl(change) {
   const link = connection;
   if (!link) return;
   link.pending = {...link.pending, ...data};
-  scheduleSync(link, Math.max(0, 80 - (performance.now() - link.started)));
+  scheduleSync(link, Math.max(0, INPUT_SYNC_MS - (performance.now() - link.started)));
 }
 
 function flushTurn() {
@@ -836,6 +935,7 @@ for (const type of ["pointercancel","lostpointercapture"]) {
 window.addEventListener("blur", () => releaseControls());
 window.addEventListener("pagehide", () => releaseControls());
 document.addEventListener("visibilitychange", () => {
+  soloFrameTime = performance.now();
   if (document.hidden) releaseControls();
   if (connection) scheduleSync(connection, 0);
   syncCanvas();

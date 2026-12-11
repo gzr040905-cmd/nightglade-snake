@@ -1,25 +1,37 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#0c161c"><title>夜光花园 · 自由盘蛇竞技场</title>
-  <link rel="icon" href="data:,"><link rel="stylesheet" href="./style.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#111d1c">
+  <title>夜光花园 · 自由盘蛇竞技场</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./style.css">
   <script src="./peerjs.min.js"></script>
-  <script type="module" src="./art.js"></script><script type="module" src="./client.js"></script>
+  <script type="module" src="./art.js"></script>
+  <script type="module" src="./client.js"></script>
 </head>
 <body data-phase="lobby" data-mode="lobby">
-<header class="topbar"><div class="top-inner">
-  <div class="brand" aria-label="Coil Club"><span class="coil-mark" data-icon="coil"></span><span>COIL <b>CLUB</b></span></div>
-  <div class="top-actions"><button id="sound" class="nav-button" type="button" aria-pressed="false"><i data-icon="sound"></i><span id="soundLabel">音效关</span></button><button id="help" class="nav-button" type="button"><i data-icon="book"></i>玩法说明</button></div>
-</div></header>
+<header class="topbar">
+  <div class="top-inner">
+    <div class="brand" aria-label="Coil Club"><span class="coil-mark" data-icon="coil"></span><span>COIL <b>CLUB</b></span></div>
+    <nav class="top-actions" aria-label="游戏设置">
+      <button id="sound" class="nav-button" type="button" aria-pressed="false"><i data-icon="sound"></i><span id="soundLabel">音效关</span></button>
+      <button id="help" class="nav-button" type="button"><i data-icon="book"></i>玩法说明</button>
+    </nav>
+  </div>
+</header>
+
 <main class="field-shell">
   <section class="welcome" aria-label="夜光花园游戏大厅">
-    <div class="welcome-art" aria-hidden="true"></div>
-    <div class="hero-copy">
-      <span class="eyebrow"><i data-icon="spark"></i>NIGHT GARDEN</span>
-      <h1>夜光花园</h1>
-      <p>穿行林地，采集晶莓，让你的蛇一路进化。</p>
-      <div class="hero-tags"><span><i data-icon="infinity"></i>无尽竞技</span><span><i data-icon="players"></i>单人 / 双人联机</span></div>
+    <div class="hero">
+      <div class="welcome-art" aria-hidden="true"></div>
+      <div class="hero-copy">
+        <span class="eyebrow"><i data-icon="spark"></i>NIGHT GARDEN</span>
+        <h1>夜光花园</h1>
+        <p>穿过发光的蕨叶，采集晶莓，让小蛇长出花冠。</p>
+        <output id="runBest" aria-live="off"></output>
+      </div>
     </div>
     <section class="room-card panel" aria-labelledby="lobbyTitle">
       <header class="panel-head"><span class="icon-tile"><i data-icon="gamepad"></i></span><h2 id="lobbyTitle">对战大厅</h2></header>
@@ -29,71 +41,125 @@
           <label><input type="radio" name="gameMode" value="classic" checked><span><i data-icon="leaf"></i>经典模式</span></label>
           <label><input type="radio" name="gameMode" value="reward"><span><i data-icon="spark"></i>奖励模式</span></label>
         </fieldset>
-        <div class="mode-actions"><button type="button" class="action primary" id="solo" disabled><i data-icon="serpent"></i>单人试玩</button><button type="button" class="action alternate" id="create" disabled><i data-icon="players"></i>创建房间</button></div>
-        <p class="table-hint">房间链接可以收藏，下次两人点开即可开局。</p>
-        <button class="table-action" type="button" id="tableAction" hidden disabled>重新进入这张朋友桌</button>
-        <div class="separator">或加入好友房间</div>
-        <form id="joinForm"><label for="roomInput" class="sr-only">房间码</label><div class="join-row"><input id="roomInput" placeholder="输入 6 位房间码" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" required><button id="join" class="join" type="submit" disabled>加入</button></div></form>
+        <div class="mode-actions">
+          <button id="solo" type="button" class="action primary" disabled><i data-icon="serpent"></i>单人试玩</button>
+          <button id="create" type="button" class="action alternate" disabled><i data-icon="players"></i>双人开房</button>
+        </div>
+        <p class="table-hint">收藏房间链接，下次两人点开就能再玩。</p>
+        <button id="tableAction" class="table-action" type="button" hidden disabled>重新进入这张朋友桌</button>
+        <form id="joinForm">
+          <label for="roomInput">已有好友房间码？</label>
+          <div class="join-row">
+            <input id="roomInput" placeholder="输入 6 位房间码" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" required>
+            <button id="join" class="join" type="submit" disabled>加入</button>
+          </div>
+        </form>
       </div>
       <div id="soloPanel" hidden><button id="endSolo" type="button" class="leave">返回大厅</button></div>
       <div id="roomPanel" hidden>
-        <div class="room-heading"><span class="micro-label">房间码</span><span id="roomMode">经典模式</span></div><div class="invite-row"><strong id="codeText"></strong><button id="copyInvite" class="small-button" type="button">复制邀请</button></div>
-        <p id="seatText"></p><p class="table-hint" id="tableHint" hidden>收藏或分享此页，两人下次可用同一链接开局。</p><div class="seat-list"><div><span><i class="mint-dot"></i>玩家 1</span><strong id="p1Status">等待中</strong></div><div><span><i class="lilac-dot"></i>玩家 2</span><strong id="p2Status">等待中</strong></div></div>
-        <button id="leave" class="leave" type="button">离开房间</button>
+        <div class="waiting-heading"><i aria-hidden="true"></i><span>等待好友加入</span><span id="roomMode">经典模式</span></div>
+        <div class="invite-row"><div><span class="micro-label">房间码</span><strong id="codeText"></strong></div><button id="copyInvite" class="action primary" type="button"><i data-icon="players"></i>复制邀请</button></div>
+        <p class="table-hint" id="tableHint" hidden>把链接发给好友，两人到齐后自动开始。</p>
+        <div class="seat-list"><div><span><i class="mint-dot"></i>玩家 1</span><strong id="p1Status">等待中</strong></div><div><span><i class="lilac-dot"></i>玩家 2</span><strong id="p2Status">等待中</strong></div></div>
+        <div class="room-foot"><p id="seatText"></p><button id="leave" class="leave" type="button">离开房间</button></div>
       </div>
-      <p id="errorText" role="status" class="feedback" aria-live="polite"></p>
+      <p id="errorText" class="feedback" role="status" aria-live="polite"></p>
     </section>
   </section>
+
   <section class="play-layout" aria-label="自由盘蛇竞技场">
     <section class="arena-column" aria-labelledby="arenaHeading">
       <div class="arena-frame">
-        <header class="frame-head"><div class="section-heading"><i data-icon="focus"></i><h2 id="arenaHeading">林间竞技场</h2></div><div class="frame-meta"><span class="state-badge"><i></i><span id="statusLabel">场地预览</span></span><span class="hud-time"><i data-icon="clock"></i><strong id="timeText">00:00</strong></span></div></header>
-        <div class="playfield">
-          <canvas id="arena" width="960" height="560" aria-label="夜光花园竞技场，用鼠标、摇杆或拖动控制蛇头方向"></canvas>
-          <span id="rewardStatus" class="reward-status" hidden></span>
-          <div class="arena-overlay" id="overlay" role="status" hidden><strong id="overlayTitle"></strong><span id="overlayText"></span></div>
-        </div>
-        <div class="field-footer">
-          <div class="score-strip">
-            <div id="playerOne" class="hud-player one"><i></i><span id="scoreOneLabel">玩家 1</span><span class="me">我</span><strong id="scoreOne">0</strong></div>
-            <div id="playerTwo" class="hud-player two"><i></i><span id="scoreTwoLabel">玩家 2</span><span class="me">我</span><strong id="scoreTwo">0</strong></div>
+        <header class="frame-head">
+          <div class="section-heading arena-title"><i data-icon="focus"></i><h2 id="arenaHeading">林间竞技场</h2></div>
+          <div class="score-strip" aria-label="本局比分和蛇长">
+            <div id="playerOne" class="hud-player one"><i></i><span id="scoreOneLabel">玩家 1</span><strong id="scoreOne">0</strong></div>
+            <div id="playerTwo" class="hud-player two"><i></i><span id="scoreTwoLabel">玩家 2</span><strong id="scoreTwo">0</strong></div>
             <div class="hud-length"><span>蛇长</span><strong id="snakeLength">—</strong></div>
           </div>
-          <div class="meters">
-            <div class="meter evolution"><div><span><i data-icon="leaf"></i><b id="stageName">芽鳞</b></span><span id="evoText">0 / 6</span></div><div class="meter-track" role="progressbar" aria-label="当前形态进化进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="evoFill"></i></div></div>
-            <div class="meter stamina"><div><span><i data-icon="bolt"></i>体力</span><span id="energyText">100%</span></div><div class="meter-track" role="progressbar" aria-label="冲刺体力" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i id="energyFill"></i></div></div>
+          <div class="frame-meta">
+            <span class="state-badge"><i></i><span id="statusLabel">场地预览</span></span>
+            <span class="hud-time"><i data-icon="clock"></i><strong id="timeText">00:00</strong></span>
+            <button id="matchInfo" class="match-menu-button" type="button" aria-label="对局菜单" aria-haspopup="dialog" aria-controls="matchMenu"><span aria-hidden="true">☰</span></button>
+          </div>
+        </header>
+
+        <div class="playfield">
+          <canvas id="arena" width="960" height="560" aria-label="夜光花园竞技场，用鼠标、摇杆或拖动控制蛇头方向"></canvas>
+          <div class="field-readouts">
+            <div class="meters">
+              <div class="meter evolution">
+                <div class="meter-label"><span><i data-icon="leaf"></i><b id="stageName">芽鳞</b></span><span id="evoText">0 / 6</span></div>
+                <div class="meter-track" role="progressbar" aria-label="当前形态进化进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="evoFill"></i></div>
+              </div>
+              <div class="meter stamina">
+                <div class="meter-label"><span><i data-icon="bolt"></i>体力</span><span id="energyText">100%</span></div>
+                <div class="meter-track" role="progressbar" aria-label="冲刺体力" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i id="energyFill"></i></div>
+              </div>
+            </div>
+            <span id="rewardStatus" class="reward-status" hidden></span>
+          </div>
+          <output id="matchNotice" class="match-notice" aria-live="polite"></output>
+          <div class="arena-overlay" id="overlay" role="status" hidden><strong id="overlayTitle"></strong><span id="overlayText"></span></div>
+          <div id="pad" class="touch-deck" aria-label="触屏操控" hidden>
+            <div class="touch-side"><div id="joystick" class="joystick" role="group" aria-label="360 度转向摇杆"><span class="stick-dial"></span><span id="stickKnob"></span></div><span class="control-caption">转向</span></div>
+            <div class="touch-side"><button id="boost" class="boost" type="button" aria-label="按住冲刺"><i data-icon="bolt"></i></button><span class="control-caption">按住冲刺</span></div>
           </div>
         </div>
-      </div>
-      <div id="pad" class="touch-deck" aria-label="触屏操控" hidden>
-        <div class="touch-side"><div id="joystick" class="joystick" role="group" aria-label="360 度转向摇杆"><span class="stick-dial"></span><span id="stickKnob"></span></div><span class="control-caption">拖动转向</span></div>
-        <div class="touch-side"><button id="boost" class="boost" type="button" aria-label="按住冲刺"><i data-icon="bolt"></i></button><span class="control-caption">按住冲刺</span></div>
       </div>
     </section>
     <aside class="match-rail">
       <section class="rank-panel panel"><header class="section-heading"><i data-icon="podium"></i><h2>场上排名</h2></header><ol id="rankList" aria-label="场上实时排名"></ol></section>
-      <section class="guide panel"><header class="section-heading"><i data-icon="leaf"></i><h2>进化图鉴</h2></header>
+      <section class="guide panel">
+        <header class="section-heading"><i data-icon="leaf"></i><h2>进化图鉴</h2></header>
         <div class="specimens">
-          <div><span class="specimen s1" data-form="1"></span><b>芽鳞</b><small>初始形态</small></div>
-          <div><span class="specimen s2" data-form="2"></span><b>花冠</b><small>6 分</small></div>
-          <div><span class="specimen s3" data-form="3"></span><b>星辉</b><small>16 分</small></div>
+          <div><span class="specimen" data-form="1"></span><b>芽鳞</b><small>初始形态</small></div>
+          <div><span class="specimen" data-form="2"></span><b>花冠</b><small>6 分</small></div>
+          <div><span class="specimen" data-form="3"></span><b>星辉</b><small>16 分</small></div>
         </div>
-        <p>粉色晶莓值 1 分，金色晶种值 3 分。蛇被撞散后，沿着它留下的珠光碎鳞也能找到晶莓。</p>
+        <p>晶莓值 1 分，金色晶种值 3 分。遇到一串珠光碎鳞，可以沿着它捡食。</p>
       </section>
-      <section class="desktop-guide panel"><div class="guide-line"><i data-icon="compass"></i><div><b>自由转向</b><span>移动鼠标引导蛇头。按住 Q 向左盘旋，按住 E 向右盘旋。</span></div></div><button type="button" id="boostKey" class="desk-boost"><i data-icon="bolt"></i>按住冲刺 <kbd>空格</kbd></button></section>
+      <section class="desktop-guide panel">
+        <div class="guide-line"><i data-icon="compass"></i><div><b>盘旋与冲刺</b><span>移动鼠标引导蛇头，按住 Q 或 E 向两侧盘旋。</span></div></div>
+        <button id="boostKey" type="button" class="desk-boost"><i data-icon="bolt"></i>按住冲刺 <kbd>空格</kbd></button>
+      </section>
     </aside>
   </section>
 </main>
-<dialog id="rulesDialog" aria-labelledby="rulesTitle"><form method="dialog" class="dialog-inner"><div class="section-heading"><i data-icon="book"></i><h2 id="rulesTitle">玩法说明</h2></div>
-  <dl class="rules"><dt>进入花园</dt><dd>单人试玩会立刻开始。双人模式中创建房间并复制邀请，好友加入后三秒开赛。四条 NPC 蛇会和你们争抢食物。</dd>
-  <dt>固定朋友桌</dt><dd>创建朋友桌后，把邀请链接发给好友。两人打开同一个链接即可入座。以后再打开这条链接，还能在这里开新局。</dd>
-  <dt>盘旋转向</dt><dd>手机上拖动摇杆，沿摇杆外缘绕一圈，蛇就会跟着转圈，也可以直接拖动场地。电脑移动鼠标引导蛇头，按住 Q / E 向左 / 向右盘旋，WASD 和方向键也能操控。</dd>
-  <dt>冲刺与进化</dt><dd>按住冲刺键或空格消耗体力提速，松开后恢复。晶莓值 1 分，金色晶种值 3 分。达到 6、16 分会改变蛇的形态，蛇身可以继续增长，节数没有上限。</dd>
-  <dt>奖励模式</dt><dd>开局立即出现 6 颗夜光星果，每轮可采集 15 秒。之后每 45 秒开始新一轮。每吃一颗星果，得 5 分，蛇身增长 5 节。</dd>
-  <dt>碰撞与掉落</dt><dd>撞到边界或其他蛇会扣 2 分，晶莓会落在蛇身经过的位置。蛇越长，掉得越多。谁都可以来吃，小心赶来抢食的对手。</dd>
-  <dt>好友联机</dt><dd>两人打开同一邀请。房主请把游戏留在前台，部分网络可能无法直连。</dd>
-  <dt>无尽对战</dt><dd>碰撞后约 1.5 秒重生，回到花园继续追分。</dd></dl>
-  <button class="action primary" id="closeRules" type="submit">知道了</button></form></dialog>
-<dialog id="leaveDialog" aria-labelledby="leaveTitle"><div class="dialog-inner"><h2 id="leaveTitle">离开房间？</h2><p>离开会结束这个房间的对战。</p><div class="dialog-actions"><button id="cancelLeave" class="small-button" type="button">继续玩</button><button id="confirmLeave" class="action primary" type="button">离开房间</button></div></div></dialog>
+
+<dialog id="matchMenu" aria-labelledby="matchMenuTitle">
+  <div class="dialog-inner">
+    <div class="section-heading"><i data-icon="gamepad"></i><h2 id="matchMenuTitle">对局菜单</h2></div>
+    <output id="menuStats" class="menu-stats" aria-live="off"></output>
+    <details class="menu-rank"><summary>场上排名</summary><div id="menuRankSlot"></div></details>
+    <details class="menu-guide"><summary><i data-icon="compass"></i>操控提示</summary><p>手机用左手拖动摇杆转向，右手按住冲刺。电脑可移动鼠标，或按住 Q / E 盘旋，用空格冲刺。</p></details>
+    <button id="resumeMatch" class="action primary" type="button">返回对局</button>
+    <div class="menu-actions">
+      <button id="menuInvite" class="small-button" type="button"><i data-icon="players"></i>复制邀请</button>
+      <button id="menuExit" class="small-button" type="button">离开对局</button>
+    </div>
+    <p id="menuFeedback" class="feedback" role="status"></p>
+  </div>
+</dialog>
+
+<dialog id="rulesDialog" aria-labelledby="rulesTitle">
+  <form method="dialog" class="dialog-inner">
+    <div class="section-heading"><i data-icon="book"></i><h2 id="rulesTitle">玩法说明</h2></div>
+    <dl class="rules">
+      <dt>进入花园</dt><dd>单人试玩会立即开始。双人开房后，把邀请发给好友，两人到齐后三秒开赛。四条 NPC 蛇会一起争抢食物。</dd>
+      <dt>固定朋友桌</dt><dd>收藏邀请链接，两人下次打开同一个链接就能再开一局。</dd>
+      <dt>盘旋转向</dt><dd>手机上拖动摇杆，沿摇杆外缘绕一圈，蛇就会跟着转圈，也可以直接拖动场地。电脑移动鼠标引导蛇头，按住 Q / E 向左或向右盘旋，WASD 和方向键也能操控。</dd>
+      <dt>冲刺与进化</dt><dd>按住冲刺键或空格消耗体力提速，松开后恢复。晶莓值 1 分，金色晶种值 3 分。达到 6、16 分时改变形态，蛇身节数没有上限。</dd>
+      <dt>奖励模式</dt><dd>开局立即出现 6 颗夜光星果，每轮可采集 15 秒。之后每 45 秒开始新一轮。每吃一颗得 5 分，蛇身增长 5 节。</dd>
+      <dt>碰撞与掉落</dt><dd>撞到边界或其他蛇的身体会扣 2 分，两颗蛇头相撞时双方都会倒下。晶莓落在蛇身经过的位置，蛇越长掉得越多，谁都可以来吃。</dd>
+      <dt>好友联机</dt><dd>两人打开同一邀请。房主请把游戏留在前台，部分网络可能无法直连。</dd>
+  <dt>无尽对战</dt><dd>倒下后约 1.5 秒重生。重生时会获得 1.2 秒护盾，能穿过其他蛇，仍要避开边界。</dd>
+    </dl>
+    <button class="action primary" id="closeRules" type="submit">知道了</button>
+  </form>
+</dialog>
+<dialog id="leaveDialog" aria-labelledby="leaveTitle">
+  <div class="dialog-inner"><h2 id="leaveTitle">离开房间？</h2><p>离开会结束这个房间的对战。</p><div class="dialog-actions"><button id="cancelLeave" class="small-button" type="button">继续玩</button><button id="confirmLeave" class="action primary" type="button">离开房间</button></div></div>
+</dialog>
 </body>
 </html>

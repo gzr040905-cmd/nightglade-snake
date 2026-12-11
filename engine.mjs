@@ -6,7 +6,7 @@ const TAU = Math.PI * 2;
 const DIRS = { right: 0, down: Math.PI / 2, left: -Math.PI, up: -Math.PI / 2 };
 const SPEED = 5.8, BOOST_SPEED = 10.2, TURN_RATE = 3.8;
 const SEGMENT = 0.88, KNOT = SEGMENT / 2, INITIAL_LENGTH = 7;
-const RESPAWN_MS = 1500, FOOD_COUNT = 96;
+const RESPAWN_MS = 1500, RESPAWN_SHIELD_MS = 1200, FOOD_COUNT = 96;
 const DROP_LIMIT = 80, DROP_LIFETIME_MS = 25_000;
 const STARTS = [
   ['p1', 34, 32, 0], ['p2', 62, 32, Math.PI],
@@ -29,14 +29,14 @@ const nearestCardinal = a => ['right', 'down', 'left', 'up'][(Math.round(a / (Ma
 const precision = v => Math.round(v * 20) / 20;
 const point = (x, y, angle, d) => ({ x: x + Math.cos(angle) * d, y: y + Math.sin(angle) * d });
 
-function spawnAt(snake, x, y, angle) {
+function spawnAt(snake, x, y, angle, shieldUntil = 0) {
   if (snake.id[0] === 'b') snake.foodGoal = null;
   const knots = Array.from({ length: 2 * INITIAL_LENGTH - 1 }, (_, i) => point(x, y, angle, -i * KNOT));
   Object.assign(snake, {
     alive: true, angle: wrap(angle), target: wrap(angle), knots, remainder: 0,
     body: knots.filter((_, i) => i % 2 === 0), length: INITIAL_LENGTH,
     boostHeld: false, boostLocked: false, boosting: false, energy: 100,
-    thinkAt: 0, respawnAt: 0
+    thinkAt: 0, respawnAt: 0, shieldUntil
   });
 }
 
@@ -61,7 +61,7 @@ export function createGame(now = Date.now(), { players = 2, mode = 'classic' } =
   const game = { startedAt: now, lastStepAt: now, mode: mode === 'reward' ? 'reward' : 'classic', snakes: [], food: [] };
   for (const [id, x, y, angle] of STARTS) {
     if (players === 1 && id === 'p2') continue;
-    const snake = { id, score: 0 };
+    const snake = { id, score: 0, kills: 0, bestLength: INITIAL_LENGTH, deathId: 0, lastDeath: null };
     spawnAt(snake, x, y, angle);
     game.snakes.push(snake);
   }
@@ -142,6 +142,7 @@ function advanceBody(snake, dt) {
   }
   body.length = i;
   snake.body = body;
+  snake.bestLength = Math.max(snake.bestLength ?? INITIAL_LENGTH, i);
 }
 
 const botRules = {
@@ -159,26 +160,35 @@ function think(game, snake, now) {
 
 function tryRespawn(game, snake, now) {
   const others = game.snakes.filter(s => s.alive);
+  const exit = SPEED * RESPAWN_SHIELD_MS / 1000;
+  const blocked = p => others.some(s => s.body.some(b => squared(b, p) < 2.5 ** 2));
+  let escape;
   for (let attempt = 0; attempt < 60; attempt++) {
     const x = 8 + Math.random() * (WIDTH - 16), y = 8 + Math.random() * (HEIGHT - 16);
-    const a = Math.random() * TAU;
+    let a = Math.random() * TAU;
+    if (!inside(point(x, y, a, BOOST_SPEED * RESPAWN_SHIELD_MS / 1000 + 2), 1)) {
+      a = Math.atan2(HEIGHT / 2 - y, WIDTH / 2 - x);
+    }
     let clear = true;
-    for (let d = -(INITIAL_LENGTH - 1) * SEGMENT; d <= 4; d += KNOT) {
+    for (let d = -(INITIAL_LENGTH - 1) * SEGMENT; d <= exit + 2; d += KNOT) {
       const p = point(x, y, a, d);
-      if (others.some(s => s.body.some(b => squared(b, p) < 2.5 ** 2)) ||
-          game.food.some(f => squared(f, p) < 0.72 ** 2)) {
+      if (blocked(p) || (d <= 4 && game.food.some(f => squared(f, p) < 0.72 ** 2))) {
         clear = false;
         break;
       }
     }
-    if (clear) { spawnAt(snake, x, y, a); return; }
+    if (clear) { spawnAt(snake, x, y, a, now + RESPAWN_SHIELD_MS); return; }
+    // A crowded spawn can overlap a trail while shielded if there is room to
+    // emerge at normal speed. Prefer a completely clear route when available.
+    if (!escape && !game.food.some(f => squared(f, { x, y }) < 1.1 ** 2) &&
+        [-1.5, 0, 1.5].every(offset => !blocked(point(x, y, a, exit + offset)))) escape = [x, y, a];
   }
-  snake.respawnAt = now + 200;
+  if (escape) spawnAt(snake, ...escape, now + RESPAWN_SHIELD_MS);
+  else snake.respawnAt = now + 200;
 }
 
-function hitsBody(head, body, reach) {
-  const limit = reach * reach;
-  if (squared(head, body[0]) < limit) return true;
+function bodyDistanceSquared(head, body, reach) {
+  let closest = Infinity;
   for (let i = 1; i < body.length; i++) {
     const a = body[i - 1], b = body[i];
     if (head.x < Math.min(a.x, b.x) - reach || head.x > Math.max(a.x, b.x) + reach ||
@@ -186,9 +196,33 @@ function hitsBody(head, body, reach) {
     const dx = b.x - a.x, dy = b.y - a.y;
     const length2 = dx * dx + dy * dy;
     const t = length2 ? clamp(((head.x - a.x) * dx + (head.y - a.y) * dy) / length2, 0, 1) : 0;
-    if ((head.x - a.x - t * dx) ** 2 + (head.y - a.y - t * dy) ** 2 < limit) return true;
+    const d = (head.x - a.x - t * dx) ** 2 + (head.y - a.y - t * dy) ** 2;
+    if (d < reach * reach && d < closest) closest = d;
   }
-  return false;
+  return closest;
+}
+
+function impactFor(snake, live, now) {
+  const head = snake.body[0], r = radius(snake);
+  if (!inside(head, r)) return { cause: 'wall', opponent: null };
+  if (snake.shieldUntil > now) return null;
+  let headHit, bodyHit, nearestHead = Infinity, nearestBody = Infinity;
+  for (const other of live) {
+    if (other === snake || other.shieldUntil > now) continue;
+    const reach = r + radius(other), d = squared(head, other.body[0]);
+    if (d < reach * reach) {
+      if (d < nearestHead || (d === nearestHead && other.id < headHit.id)) {
+        headHit = other; nearestHead = d;
+      }
+    } else if (!headHit) {
+      const distance = bodyDistanceSquared(head, other.body, reach);
+      if (distance < nearestBody || (bodyHit && distance === nearestBody && other.id < bodyHit.id)) {
+        bodyHit = other; nearestBody = distance;
+      }
+    }
+  }
+  if (headHit) return { cause: 'head-on', opponent: headHit };
+  return bodyHit ? { cause: 'body', opponent: bodyHit } : null;
 }
 
 function dropBodies(game, crashed, now) {
@@ -237,19 +271,24 @@ function simulate(game, now, dt) {
   if (game.mode === 'reward') syncRewards(game, now, WIDTH, HEIGHT);
 
   // Resolve all victims before clearing bodies so simultaneous head-ons are fair.
-  const crashed = live.filter(s => {
-    const head = s.body[0];
-    const reach = radius(s);
-    if (!inside(head, reach)) return true;
-    return live.some(other => other !== s && hitsBody(head, other.body, reach + radius(other)));
-  });
-  if (crashed.length) dropBodies(game, crashed, now);
-  for (const s of crashed) {
+  const crashed = [];
+  for (const snake of live) {
+    const impact = impactFor(snake, live, now);
+    if (impact) crashed.push({ snake, ...impact });
+  }
+  if (crashed.length) dropBodies(game, crashed.map(hit => hit.snake), now);
+  for (const { snake: s, cause, opponent } of crashed) {
+    const { x, y } = s.body[0];
+    if (opponent) opponent.kills = (opponent.kills ?? 0) + 1;
+    s.deathId = (s.deathId ?? 0) + 1;
+    s.lastDeath = { cause, opponentId: opponent?.id ?? null, x: precision(x), y: precision(y),
+      atMs: Math.max(0, Math.round(now - game.startedAt)) };
     s.alive = false;
     s.score = Math.max(0, s.score - 2);
     s.body = []; s.knots = []; s.bodyBuffer = null;
     s.boostHeld = false; s.boosting = false; s.boostLocked = false;
     s.respawnAt = now + RESPAWN_MS;
+    s.shieldUntil = 0;
   }
   const survivors = live.filter(s => s.alive);
   game.food = game.food.filter(f => {
@@ -289,7 +328,11 @@ export function snapshotGame(game, now = Date.now()) {
     snakes: game.snakes.map(s => ({
       id: s.id, length: s.body.length, body: s.body.map(p => ({ x: precision(p.x), y: precision(p.y) })),
       angle: Math.trunc(s.angle * 1000) / 1000, dir: nearestCardinal(s.angle), score: s.score,
-      alive: s.alive, energy: Math.round(s.energy * 10) / 10, boosting: s.boosting, stage: level(s.score)
+      alive: s.alive, energy: Math.round(s.energy * 10) / 10, boosting: s.boosting, stage: level(s.score),
+      kills: s.kills ?? 0, bestLength: Math.max(s.bestLength ?? INITIAL_LENGTH, s.body.length),
+      deathId: s.deathId ?? 0, lastDeath: s.lastDeath ? { ...s.lastDeath } : null,
+      respawnInMs: s.alive ? 0 : Math.max(0, Math.ceil((s.respawnAt ?? 0) - now)),
+      shieldMs: s.alive ? Math.max(0, Math.ceil((s.shieldUntil ?? 0) - now)) : 0
     })),
     food: (rewards?.food ?? game.food).map(({ x, y, value, kind }) => kind ? { x, y, value, kind } : { x, y, value })
   };

@@ -145,7 +145,7 @@ function hostTick(room) {
   }
   // Simulation and broadcast use independent clocks. Backpressure drops obsolete
   // snapshots while ordered input and control messages keep their delivery guarantee.
-  const period = room.phase === 'playing' ? 90 : room.phase === 'countdown' ? 220 : 700;
+  const period = room.phase === 'playing' ? 65 : room.phase === 'countdown' ? 220 : 700;
   if (now - room.lastFrame < period) return;
   room.lastFrame = now;
   const game = room.game ? snapshotGame(room.game, now) : null;

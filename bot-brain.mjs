@@ -5,7 +5,29 @@ const OFFSETS = [0, -0.48, 0.48, -0.98, 0.98, -1.55, 1.55, -2.22, 2.22, -2.8, 2.
 const delta = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-function chooseFood(game, snake, others, rules, now) {
+function canWinFoodRace(snake, food, others, rules, now) {
+  const head = snake.body[0], range = distance(head, food);
+  const bearing = Math.atan2(food.y - head.y, food.x - head.x);
+  const turn = Math.abs(delta(bearing, snake.angle));
+  const arrival = (range - 1.1) / rules.boostSpeed + turn / rules.turnRate;
+  // Leave time beyond the pickup to clear the crossing, within the forecast horizon.
+  if (range <= 4.8 || turn >= 0.25 || arrival > STEP * STEPS - 0.3) return false;
+  if (food.kind === 'drop' && now + arrival * 1000 >= food.droppedAt + rules.dropLifetime) return false;
+  let runnable = false;
+  for (const rival of others) {
+    const h = rival.body[0], d = distance(h, food);
+    if (d > 15) continue;
+    if (rival.shieldUntil > now || d < 2.4) return false;
+    if (Math.abs(delta(rival.angle, Math.atan2(food.y - h.y, food.x - h.x))) > 0.55) continue;
+    const speed = rival.boosting || rival.energy >= 8 ? rules.boostSpeed : rules.speed;
+    const lead = (d - 1.1) / speed - arrival;
+    if (lead < 0.4 || Math.cos(rival.angle - bearing) < 0) return false;
+    if (lead < 1.2) runnable = true;
+  }
+  return runnable;
+}
+
+function chooseFood(game, snake, others, rules, now, frames) {
   const head = snake.body[0];
   const options = [];
   for (const food of game.food) {
@@ -22,7 +44,9 @@ function chooseFood(game, snake, others, rules, now) {
   }
   options.sort((a, b) => a.cost - b.cost);
 
-  let best = Infinity, goal = null;
+  let best = Infinity, goal = null, raceCost = Infinity, race = null;
+  const canRace = (snake.id === 'b2' || snake.id === 'b4') && !(snake.shieldUntil > now) &&
+    snake.energy > (snake.boostHeld ? 32 : 72);
   for (const candidate of options.slice(0, 8)) {
     const {food, travel} = candidate;
     let nearbyValue = 0;
@@ -44,6 +68,15 @@ function chooseFood(game, snake, others, rules, now) {
       if (rival.body.some(p => Math.abs(p.x - food.x) < margin && distance(p, food) < margin)) cost += 4;
     }
     if (cost < best) { best = cost; goal = food; }
+    if (canRace && cost < raceCost && (nearbyValue >= 2.2 || (food.kind === 'drop' && food.value >= 3)) &&
+        canWinFoodRace(snake, food, others, rules, now)) {
+      race = food; raceCost = cost;
+    }
+  }
+  if (race && race !== goal && raceCost < best + 2.6) {
+    const bearing = Math.atan2(race.y - head.y, race.x - head.x);
+    const run = evaluateArc(snake, race, bearing, rules.boostSpeed, frames, rules);
+    if (run.minGap > 1.2) return race;
   }
   return goal;
 }
@@ -117,10 +150,10 @@ function evaluateArc(snake, goal, aim, speed, frames, rules) {
 export function planBotMove(game, snake, rules, now) {
   const head = snake.body[0];
   const others = game.snakes.filter(other => other !== snake && other.alive);
-  const food = chooseFood(game, snake, others, rules, now);
+  const frames = forecastHazards(snake, others, rules);
+  const food = chooseFood(game, snake, others, rules, now, frames);
   const goal = food ?? {x:rules.width / 2, y:rules.height / 2};
   const bearing = Math.atan2(goal.y - head.y, goal.x - head.x);
-  const frames = forecastHazards(snake, others, rules);
   const aims = [bearing, snake.target, ...OFFSETS.map(offset => snake.angle + offset)];
   let best = -Infinity, angle = bearing;
   for (const aim of aims) {
