@@ -1,3 +1,5 @@
+import { fruitKind, getFruitSprite } from './fruit-art.mjs';
+
 const WORLD = { cols: 96, rows: 64 };
 const TAU = Math.PI * 2;
 const CAPS = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 };
@@ -27,12 +29,6 @@ function star(ctx,x,y,r,color) {
   ctx.quadraticCurveTo(x-r*.12,y+r*.13,x-r*.76,y);
   ctx.quadraticCurveTo(x-r*.12,y-r*.13,x,y-r);ctx.fill();
 }
-function glow(ctx,x,y,r,color) {
-  const g=ctx.createRadialGradient(x,y,0,x,y,r);
-  g.addColorStop(0,color);g.addColorStop(1,color.slice(0,7)+"00");
-  ctx.fillStyle=g;ctx.fillRect(x-r,y-r,r*2,r*2);
-}
-
 function leaf(ctx,x,y,heading,length,width,color,vein) {
   ctx.save();ctx.translate(x,y);ctx.rotate(heading);ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(0,0);
   ctx.bezierCurveTo(length*.22,-width*.93,length*.72,-width*.7,length,0);
@@ -101,102 +97,6 @@ function meadowDetail(c,cols,rows) {
     meadowSprig(c,x,y,s,(rand()-.5)*1.6,i%7===0);
     if(i%3===0)meadowSprig(c,x+.47,y+.33,s*.73,(rand()-.5)*1.6,false);
   }
-}
-
-function sprite(doc,gold) {
-  const out=doc.createElement("canvas");out.width=out.height=80;
-  const c=out.getContext("2d");c.translate(40,40);
-  ellipse(c,"#36513644",2,10,16,7,.12);
-  glow(c,0,0,34,gold?"#fff3ac50":"#ffbabc38");
-  if(gold) {
-    leaf(c,-1,6,-2.51,14,4.5,"#e9a95d","#ffda8c");
-    leaf(c,1,6,-.47,14,4.5,"#f4b868","#ffe4a0");
-    const seed=c.createLinearGradient(-10,-14,10,12);
-    seed.addColorStop(0,"#fff6ae");seed.addColorStop(.45,"#ffd663");seed.addColorStop(1,"#eb8e40");
-    c.fillStyle=seed;c.beginPath();c.moveTo(0,13);c.bezierCurveTo(-16,8,-9,-9,2,-16);c.bezierCurveTo(2,-7,16,-1,7,9);c.closePath();c.fill();
-    c.strokeStyle="#98602a";c.lineWidth=2.8;c.stroke();
-    star(c,1,-2,6,"#fff9c9");star(c,9,-12,4,"#fff0b8");
-  } else {
-    leaf(c,-1,-5,-2.36,13,5,"#61af89","#abe2ac");
-    leaf(c,-1,-4,-.89,12,4,"#4b967f","#a4cf9a");
-    for(const [x,y,r,top,base] of [[-6,-.5,7.5,"#ffd3cf","#d95691"],[4,-3,7.3,"#ffc1cc","#b84c96"],[.7,5,8.1,"#ffb3cc","#db5283"]]){
-      const berry=c.createRadialGradient(x-r*.37,y-r*.48,.2,x,y,r);
-      berry.addColorStop(0,top);berry.addColorStop(.42,"#f38eae");berry.addColorStop(1,base);
-      ellipse(c,"#904458",x,y,r+1.1,r*.95+1.1);
-      ellipse(c,berry,x,y,r,r*.95);ellipse(c,"#ffe3dddc",x-r*.32,y-r*.39,r*.23,r*.13,-.45);
-    }
-  }
-  return out;
-}
-
-// Two fragments of a shed scale cradle food scattered by a defeated snake.
-// Bake them around the original fruit so a pile costs one sprite draw per piece.
-function droppedSprite(doc, fruit) {
-  const out=doc.createElement("canvas");
-  out.width=fruit.width;
-  out.height=fruit.height;
-  const c=out.getContext("2d");
-  c.drawImage(fruit,0,0);
-  c.translate(out.width/2,out.height/2);
-  for(const side of [-1,1]) {
-    c.save();
-    c.scale(side,1);
-    c.beginPath();
-    c.moveTo(22,-3);
-    c.bezierCurveTo(24,7,16,17,5,20);
-    c.lineTo(1,18);
-    c.lineTo(6,15);
-    c.lineTo(5,13);
-    c.quadraticCurveTo(16,11,22,-3);
-    c.closePath();
-    c.strokeStyle="#27495b";
-    c.lineWidth=2;
-    c.stroke();
-    c.fillStyle=side<0?"#94d8cb":"#a6c5d6";
-    c.fill();
-    c.beginPath();
-    c.moveTo(20,4);
-    c.quadraticCurveTo(18,12,10,16);
-    c.strokeStyle="#e0fff1";
-    c.lineWidth=1.8;
-    c.stroke();
-    c.restore();
-  }
-  return out;
-}
-
-function starFruit(doc) {
-  const out=doc.createElement("canvas");
-  out.width=out.height=80;
-  const c=out.getContext("2d");
-  c.translate(40,40);
-  ellipse(c,"#51445f3b",2,14,23,8,.16);
-  glow(c,0,0,36,"#f0c1ff65");
-  c.strokeStyle="#54376f";c.lineWidth=3;
-  c.beginPath();c.arc(0,0,23,0,TAU);c.stroke();
-  c.strokeStyle="#efd1ff";c.lineWidth=1.6;
-  for(let i=0;i<5;i++){
-    const a=i*TAU/5-.28;
-    c.beginPath();c.arc(0,0,23,a,a+.53);c.stroke();
-  }
-  for(let i=0;i<5;i++) {
-    c.save();
-    c.rotate(i*TAU/5);
-    c.fillStyle="#7857a9";
-    c.beginPath();
-    c.moveTo(-6,1);c.quadraticCurveTo(-10,-6,-2,-18);
-    c.quadraticCurveTo(0,-22,2,-18);c.quadraticCurveTo(11,-5,6,2);
-    c.closePath();c.fill();
-    c.fillStyle="#e3beff";
-    c.beginPath();c.moveTo(-5,-2);c.quadraticCurveTo(-7,-8,0,-18);
-    c.quadraticCurveTo(4,-8,3,-3);c.closePath();c.fill();
-    ellipse(c,"#fff4ff",-1,-12,1.3,2.5,.21);
-    c.restore();
-  }
-  ellipse(c,"#d28cc0",0,0,7,7);
-  star(c,0,0,6,"#fff2ac");
-  star(c,16,-14,4,"#f9e2ff");
-  return out;
 }
 
 function pose(id,coords,angle,stage=1) {
@@ -506,8 +406,7 @@ const resourcesByDocument=new WeakMap();
 function resources(doc) {
   let shared=resourcesByDocument.get(doc);
   if(shared)return shared;
-  const berry=sprite(doc,false),gold=sprite(doc,true);
-  shared={berry,gold,bonus:starFruit(doc),dropped:{berry:droppedSprite(doc,berry),gold:droppedSprite(doc,gold)},photo:null,terrain:null,terrainSize:""};
+  shared={photo:null,terrain:null,terrainSize:""};
   resourcesByDocument.set(doc,shared);
   const image=doc.createElement("img");
   shared.image=image;
@@ -562,10 +461,10 @@ function snapshot(v,scene,t,reset) {
     if(!continuous) {
       actor.pickup=null;
       if(s.alive&&head)actor.appearance=(actor.appearance||0)+1;
-    }
+    } else if(s.score<old.score)actor.pickup=null;
     if(sameLife&&s.score>old.score&&(continuous||Number.isInteger(s.deathId))) {
       const recent=actor.pickup;
-      const amount=s.score-old.score+(recent && t-recent.t<220 ? recent.amount : 0);
+      const amount=s.score-old.score+(recent && t>=recent.t && t-recent.t<450 ? recent.amount : 0);
       actor.pickup={x:head.x,y:head.y,t,amount};
     }
     actor.minX=Infinity;actor.maxX=-Infinity;actor.minY=Infinity;actor.maxY=-Infinity;
@@ -647,18 +546,18 @@ function border(ctx,scene,cam) {
   if(cam.left<range)edge(0,h,0,-1,h,h-cam.top-cam.height,h-cam.top);
 }
 function drawFood(ctx,scene,v,t) {
-  const cam=v.camera,padding=1;
+  const cam=v.camera,padding=1.2,doc=ctx.canvas.ownerDocument;
   for(const f of scene.food){
     if(f.x<cam.left-padding||f.y<cam.top-padding||f.x>cam.left+cam.width+padding||f.y>cam.top+cam.height+padding)continue;
-    const bonus=f.kind==="bonus",gold=f.value>=3,phase=t*.0023+f.x*.83+f.y;
-    const d=(bonus ? 2.45 : gold ? 2.09 : 1.73)*(1+(gold ? .035 : .022)*Math.sin(phase));
-    const sprites=f.kind==="drop"?v.shared.dropped:v.shared;
-    const icon=bonus?v.shared.bonus:gold?sprites.gold:sprites.berry;
+    const kind=fruitKind(f),bonus=kind==="starfruit",dropped=f.kind==="drop";
+    const phase=t*.0023+f.x*.83+f.y;
+    const d=bonus?2.28*(1+.03*Math.sin(phase)):kind==="pear"?1.83:1.60;
+    const icon=getFruitSprite(doc,kind,dropped);
     ctx.drawImage(icon,f.x-d/2,f.y-d/2,d,d);
-    if(gold&&!bonus){
-      const alpha=.3+.23*Math.sin(phase);
-      ctx.globalAlpha=alpha;
-      star(ctx,f.x+.43,f.y-.38,.14,"#fff4ad");
+    if(bonus){
+      ctx.globalAlpha=.62+.22*Math.sin(phase);
+      star(ctx,f.x+.66,f.y-.57,.13,"#74471e");
+      star(ctx,f.x+.66,f.y-.57,.09,"#fff9d7");
       ctx.globalAlpha=1;
     }
   }
@@ -688,16 +587,18 @@ function pickupFeedback(ctx,v,actor,seat,t,badge) {
   if(!v.motion&&!local)return;
   const x=(e.x-v.camera.left)*v.zoom,y=(e.y-v.camera.top)*v.zoom;
   if(x < -10||y < -10||x>v.width+10||y>v.height+10)return;
-  const colour=e.amount>=5?"#ffe4ff":e.amount>=3?"#fff2aa":"#dbffe2";
+  const colour=e.amount>=5?"#ffe7a7":e.amount>=3?"#fff2bd":"#f5ffea";
   ctx.save();
   if(v.motion){
     const absorb=Math.min(1,age*(local?2.3:1));
     if(absorb<1){
+      const mouth=actor.path[0],headX=(mouth.x-v.camera.left)*v.zoom,headY=(mouth.y-v.camera.top)*v.zoom;
+      const gatherX=mix(x,headX,absorb),gatherY=mix(y,headY,absorb);
       ctx.globalAlpha=1-absorb;
       for(let j=0;j<3;j++){
         const a=actor.seed+j*TAU/3-.4;
         const r=(1-absorb)*(local?20:12)+3;
-        star(ctx,x+r*Math.cos(a),y+r*Math.sin(a),3.6-absorb*1.5,colour);
+        star(ctx,gatherX+r*Math.cos(a),gatherY+r*Math.sin(a),3.6-absorb*1.5,colour);
       }
     }
   }
@@ -848,13 +749,14 @@ export function drawArena(canvas,game=null,options={}) {
   const doc=canvas.ownerDocument,v=views.get(canvas)||makeView(canvas);
   const preview=!game,scene=game||LOBBY,seat=options.seat||"p1";
   const t=Number.isFinite(options.time)?options.time:performance.now();
-  const changed=scene!==v.lastScene;
+  const newView=v.matchKey!==options.matchKey||v.seat!==seat;
+  const changed=newView||scene!==v.lastScene;
   if(doc.hidden&&v.drawn&&!changed)return;
   const bounds=canvas.getBoundingClientRect(),w=bounds.width,h=bounds.height;
   if(w<1||h<1)return;
   const motion=!v.motionPreference?.matches;
   const motionChanged=v.motion!==motion;v.motion=motion;
-  const reset=!v.drawn||v.preview!==preview||scene.elapsedMs<v.previousElapsed||scene.cols!==v.cols||scene.rows!==v.rows;
+  const reset=newView||!v.drawn||v.preview!==preview||scene.elapsedMs<v.previousElapsed||scene.cols!==v.cols||scene.rows!==v.rows;
   if(reset){v.camera=null;v.respawnId=null;}
   const dt=clamp(t-v.lastTime,0,100);
   const resized=w!==v.width||h!==v.height;
@@ -863,6 +765,7 @@ export function drawArena(canvas,game=null,options={}) {
      (!v.feedbackExpiry||t<v.feedbackExpiry))return;
   v.feedbackExpiry=0;
   v.width=w;v.height=h;v.preview=preview;v.lastTime=t;v.cols=scene.cols;v.rows=scene.rows;
+  v.matchKey=options.matchKey;v.seat=seat;
   v.photo=v.shared.photo;
   const blend=v.motion&&v.blendMs?clamp((t-v.updated)/v.blendMs,0,1):1;
   const anim=v.motion&&!doc.hidden?t:0;

@@ -65,7 +65,7 @@ function collisionText(event) {
   if (event?.cause === "wall") return "撞到了花园边界";
   if (event?.cause === "body") return "撞上了" + playerName(event.opponentId) + "的蛇身";
   if (event?.cause === "head-on") return "与" + playerName(event.opponentId) + "迎头相撞";
-  return "蛇身散成了晶莓";
+  return "蛇身散开，留下了掉落果";
 }
 
 function notice(message = "") {
@@ -99,7 +99,7 @@ function selectedMode() {
 }
 
 function paint(time = performance.now()) {
-  drawArena(arena, state?.game, {seat:playerSeat(), time});
+  drawArena(arena, state?.game, {seat:playerSeat(), time, matchKey:soloGame ?? room?.code});
 }
 
 function liveFrame(time) {
@@ -218,7 +218,7 @@ function render() {
   if (reward) {
     rewardStatus.dataset.active = String(reward.active);
     const seconds = Math.ceil(reward.remainingMs / 1000);
-    setLabel("rewardStatus", (reward.active ? "星果争夺 · " : "下轮星果 · ") + seconds + " 秒");
+    setLabel("rewardStatus", (reward.active ? "限时星果 · " : "下轮星果 · ") + seconds + " 秒");
   }
   renderStats(state?.game?.snakes ?? [], mySeat);
   for (const [seat, scoreId, playerId] of [["p1", "scoreOne", "playerOne"], ["p2", "scoreTwo", "playerTwo"]]) {

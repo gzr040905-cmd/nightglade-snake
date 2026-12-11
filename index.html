@@ -29,7 +29,7 @@
       <div class="hero-copy">
         <span class="eyebrow"><i data-icon="spark"></i>SUNLIT MEADOW</span>
         <h1>夜光花园</h1>
-        <p>在阳光下的草地上盘旋，采集晶莓，让小蛇长出花冠。</p>
+        <p>在草地上盘旋，吃下草莓和金梨，让小蛇长出花冠。</p>
         <output id="runBest" aria-live="off"></output>
       </div>
     </div>
@@ -111,13 +111,28 @@
     <aside class="match-rail">
       <section class="rank-panel panel"><header class="section-heading"><i data-icon="podium"></i><h2>场上排名</h2></header><ol id="rankList" aria-label="场上实时排名"></ol></section>
       <section class="guide panel">
-        <header class="section-heading"><i data-icon="leaf"></i><h2>进化图鉴</h2></header>
-        <div class="specimens">
-          <div><span class="specimen" data-form="1"></span><b>芽鳞</b><small>初始形态</small></div>
-          <div><span class="specimen" data-form="2"></span><b>花冠</b><small>6 分</small></div>
-          <div><span class="specimen" data-form="3"></span><b>星辉</b><small>16 分</small></div>
+        <header class="section-heading"><i data-icon="berry"></i><h2>果实图鉴</h2></header>
+        <div class="fruit-sheet" id="fruitGuide">
+          <ul class="fruit-grid" aria-label="果实与分值">
+            <li><canvas data-fruit="strawberry" width="80" height="80" aria-hidden="true"></canvas><div><b>草莓</b><small>1 分</small></div></li>
+            <li><canvas data-fruit="grape" width="80" height="80" aria-hidden="true"></canvas><div><b>葡萄</b><small>1 分</small></div></li>
+            <li><canvas data-fruit="pear" width="80" height="80" aria-hidden="true"></canvas><div><b>金梨</b><small>3 分</small></div></li>
+            <li><canvas data-fruit="starfruit" width="80" height="80" aria-hidden="true"></canvas><div><b>限时星果</b><small>5 分</small></div></li>
+          </ul>
+          <p class="fruit-tip">普通果常常四颗排成短弧，顺着果串走，有时能在末端找到金梨。</p>
+          <div class="fallen-fruit">
+            <canvas data-fruit="grape" data-dropped width="80" height="80" aria-hidden="true"></canvas>
+            <div><b>掉落果</b><span>蛇倒下时散落，果实两侧带蓝鳞。每颗分值不一，捡到几分就长几节。</span></div>
+          </div>
         </div>
-        <p>晶莓值 1 分，金色晶种值 3 分。遇到一串珠光碎鳞，可以沿着它捡食。</p>
+        <details class="form-guide">
+          <summary>蛇的进化</summary>
+          <div class="specimens">
+            <div><span class="specimen" data-form="1"></span><b>芽鳞</b><small>初始形态</small></div>
+            <div><span class="specimen" data-form="2"></span><b>花冠</b><small>6 分</small></div>
+            <div><span class="specimen" data-form="3"></span><b>星辉</b><small>16 分</small></div>
+          </div>
+        </details>
       </section>
       <section class="desktop-guide panel">
         <div class="guide-line"><i data-icon="compass"></i><div><b>盘旋与冲刺</b><span>移动鼠标引导蛇头，按住 Q 或 E 向两侧盘旋。</span></div></div>
@@ -132,6 +147,7 @@
     <div class="section-heading"><i data-icon="gamepad"></i><h2 id="matchMenuTitle">对局菜单</h2></div>
     <output id="menuStats" class="menu-stats" aria-live="off"></output>
     <details class="menu-rank"><summary>场上排名</summary><div id="menuRankSlot"></div></details>
+    <details class="menu-fruit"><summary><i data-icon="berry"></i>果实图鉴</summary><div class="fruit-sheet" data-fruit-guide-copy></div></details>
     <details class="menu-guide"><summary><i data-icon="compass"></i>操控提示</summary><p>手机用左手拖动摇杆转向，右手按住冲刺。电脑可移动鼠标，或按住 Q / E 盘旋，用空格冲刺。</p></details>
     <button id="resumeMatch" class="action primary" type="button">返回对局</button>
     <div class="menu-actions">
@@ -149,9 +165,10 @@
       <dt>进入花园</dt><dd>单人试玩会立即开始。双人开房后，把邀请发给好友，两人到齐后三秒开赛。四条 NPC 蛇会一起争抢食物。</dd>
       <dt>固定朋友桌</dt><dd>收藏邀请链接，两人下次打开同一个链接就能再开一局。</dd>
       <dt>盘旋转向</dt><dd>手机上拖动摇杆，沿摇杆外缘绕一圈，蛇就会跟着转圈，也可以直接拖动场地。电脑移动鼠标引导蛇头，按住 Q / E 向左或向右盘旋，WASD 和方向键也能操控。</dd>
-      <dt>冲刺与进化</dt><dd>按住冲刺键或空格消耗体力提速，松开后恢复。晶莓值 1 分，金色晶种值 3 分。达到 6、16 分时改变形态，蛇身节数没有上限。</dd>
-      <dt>奖励模式</dt><dd>开局立即出现 6 颗夜光星果，每轮可采集 15 秒。之后每 45 秒开始新一轮。每吃一颗得 5 分，蛇身增长 5 节。</dd>
-      <dt>碰撞与掉落</dt><dd>撞到边界或其他蛇的身体会扣 2 分，两颗蛇头相撞时双方都会倒下。晶莓落在蛇身经过的位置，蛇越长掉得越多，谁都可以来吃。</dd>
+      <dt>果实图鉴</dt><dd class="fruit-sheet" data-fruit-guide-copy></dd>
+      <dt>冲刺与进化</dt><dd>按住冲刺键或空格消耗体力提速，松开后恢复。吃果实得几分，蛇身就长几节。达到 6、16 分时改变形态，蛇身节数没有上限。</dd>
+      <dt>奖励模式</dt><dd>开局会结出 6 颗限时星果，只保留 15 秒。之后每 45 秒结出新一轮。</dd>
+      <dt>碰撞与掉落</dt><dd>撞到边界或其他蛇的身体会扣 2 分，两颗蛇头相撞时双方都会倒下。蛇越长，沿途散落的果实越多，谁都可以捡。</dd>
       <dt>好友联机</dt><dd>两人打开同一邀请。房主请把游戏留在前台，部分网络可能无法直连。</dd>
   <dt>无尽对战</dt><dd>倒下后约 1.5 秒重生。重生时会获得 1.2 秒护盾，能穿过其他蛇，仍要避开边界。</dd>
     </dl>

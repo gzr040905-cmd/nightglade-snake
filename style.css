@@ -181,14 +181,40 @@ h1 { margin: 6px 0 9px; color: #143f30; font: 700 clamp(52px, 5.2vw, 84px)/1.12 
 #overlayText { color: #4f6754; font-size: 12px; }
 
 .match-rail { display: grid; gap: 13px; }
+.fruit-sheet { container-type: inline-size; }
+.fruit-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 8px; padding: 0; margin: 11px 0 8px; list-style: none; }
+.fruit-grid li { display: flex; align-items: center; gap: 5px; min-width: 0; padding: 2px 0; }
+.fruit-grid canvas { flex: none; width: 43px; height: 43px; border-radius: 45% 55% 48% 52%; background: #f5ecd9; }
+.fruit-grid [data-fruit="strawberry"] { background: #fae8df; }
+.fruit-grid [data-fruit="grape"] { background: #efe8f5; }
+.fruit-grid [data-fruit="pear"] { background: #f4edd0; }
+.fruit-grid [data-fruit="starfruit"] { background: #ffecc6; }
+.fruit-grid li > div, .fallen-fruit > div { display: grid; }
+.fruit-grid b, .fallen-fruit b { color: var(--ink); font: 700 13px/1.5 var(--font); }
+.fruit-grid small { color: var(--muted); font: 600 12px/1.4 var(--mono), var(--font); }
+.fruit-tip { margin: 0 0 7px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.fallen-fruit { display: flex; align-items: center; gap: 7px; padding: 7px 0; border-top: 1px solid var(--soft-line); }
+.fallen-fruit canvas { width: 31px; height: 31px; flex: none; }
+.fallen-fruit span { color: var(--muted); font-size: 12px; line-height: 1.45; }
+.form-guide, .menu-fruit { border-top: 1px solid var(--soft-line); }
+.form-guide summary, .menu-fruit summary { min-height: 42px; padding: 11px 0; color: #315b4c; font-size: 13px; cursor: pointer; }
+.menu-fruit summary > i { width: 15px; height: 15px; margin-right: 6px; vertical-align: -.22em; color: #945637; }
+.menu-fruit .fruit-grid { margin-top: 0; }
+.guide .form-guide summary { min-height: 36px; padding: 9px 0 2px; }
+.form-guide:not([open]) { margin-bottom: -3px; }
+@container (max-width: 240px) {
+  .fruit-grid { column-gap: 5px; }
+  .fruit-grid li { gap: 3px; }
+  .fruit-grid canvas { width: 34px; height: 34px; }
+  .fruit-grid b { font-size: 12px; white-space: nowrap; }
+}
 .specimens { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin: 13px 0 12px; }
 .specimens > div { display: grid; justify-items: center; }
 .specimen { display: block; width: min(95%, 81px); aspect-ratio: 80 / 54; }
 .specimen svg { width: 100%; height: 100%; overflow: visible; }
 .specimen svg > ellipse:first-child { fill: #799463; opacity: .34; }
 .specimens b, .guide-line b { color: #30513b; font-size: 14px; }
-.specimens small, .guide p, .guide-line span { color: var(--muted); font-size: 12px; }
-.guide p { border-top: 1px solid var(--line); padding-top: 11px; }
+.specimens small, .guide-line span { color: var(--muted); font-size: 12px; }
 .guide-line { display: flex; align-items: center; gap: 10px; }
 .guide-line > i { width: 25px; height: 25px; color: var(--gold); }
 .guide-line > div { display: grid; gap: 3px; }

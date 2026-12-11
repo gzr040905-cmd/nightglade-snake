@@ -1,3 +1,15 @@
+import { getFruitSprite } from './fruit-art.mjs';
+
+// All three guides use one set of labels and the same fruit artwork as the arena.
+const fruitGuide = document.getElementById('fruitGuide');
+for (const copy of document.querySelectorAll('[data-fruit-guide-copy]')) {
+  copy.replaceChildren(...Array.from(fruitGuide.children, item => item.cloneNode(true)));
+}
+for (const canvas of document.querySelectorAll('canvas[data-fruit]')) {
+  const sprite = getFruitSprite(document, canvas.dataset.fruit, canvas.hasAttribute('data-dropped'));
+  canvas.getContext('2d')?.drawImage(sprite, 0, 0, canvas.width, canvas.height);
+}
+
 // Small interface glyphs inherit their contrast and color from the game's theme.
 const glyphs = {
   bolt: '<path d="M13.8 2 4 13.8h6.4L9.8 22 20 10.1h-6.6L13.8 2Z" fill="currentColor" stroke-width=".7"/>',

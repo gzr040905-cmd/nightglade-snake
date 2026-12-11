@@ -4,6 +4,12 @@ const STEPS = 8;
 const OFFSETS = [0, -0.48, 0.48, -0.98, 0.98, -1.55, 1.55, -2.22, 2.22, -2.8, 2.8];
 const delta = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const foragers = {
+  b1: { sight:20, cluster:0.27, clusterCap:2.3, traffic:2.1 },
+  b2: { sight:25, cluster:0.27, clusterCap:2.3, traffic:2.1 },
+  b3: { sight:17, cluster:0.54, clusterCap:4.0, traffic:3.8 },
+  b4: { sight:22, cluster:0.27, clusterCap:2.3, traffic:2.1 }
+};
 
 function canWinFoodRace(snake, food, others, rules, now) {
   const head = snake.body[0], range = distance(head, food);
@@ -27,12 +33,14 @@ function canWinFoodRace(snake, food, others, rules, now) {
   return runnable;
 }
 
-function chooseFood(game, snake, others, rules, now, frames) {
+function chooseFood(game, snake, others, rules, now, frames, profile) {
   const head = snake.body[0];
   const options = [];
   for (const food of game.food) {
     const dx = food.x - head.x, dy = food.y - head.y;
+    if (Math.abs(dx) > profile.sight || Math.abs(dy) > profile.sight) continue;
     const range = Math.hypot(dx, dy);
+    if (range > profile.sight) continue;
     const pickupMs = 1000 * Math.max(0, range - 1.1) / rules.boostSpeed;
     if (food.kind === 'drop' && now + pickupMs > food.droppedAt + rules.dropLifetime) continue;
     const turn = Math.abs(delta(Math.atan2(dy, dx), snake.angle));
@@ -56,12 +64,12 @@ function chooseFood(game, snake, others, rules, now, frames) {
       const d2 = dx * dx + dy * dy;
       if (d2 < 20) nearbyValue += neighbor.value * (1 - d2 / 20);
     }
-    let cost = candidate.cost - Math.min(2.3, 0.27 * nearbyValue);
+    let cost = candidate.cost - Math.min(profile.clusterCap, profile.cluster * nearbyValue);
     for (const rival of others) {
       const h = rival.body[0], d = distance(h, food);
       if (d < 13) {
         const turn = Math.abs(delta(Math.atan2(food.y - h.y, food.x - h.x), rival.angle));
-        if (d + 1.5 * turn + 1 < travel) cost += 2.1;
+        if (d + 1.5 * turn + 1 < travel) cost += profile.traffic;
       }
       // A berry can be valuable and still be on the wrong side of a live body.
       const margin = rules.radius(snake) + rules.radius(rival) + 0.35;
@@ -81,23 +89,25 @@ function chooseFood(game, snake, others, rules, now, frames) {
   return goal;
 }
 
-function forecastHazards(snake, others, rules) {
+function forecastHazards(snake, others, rules, sight) {
   const frames = Array.from({length:STEPS}, () => []);
   const head = snake.body[0];
   const horizon = STEP * STEPS;
   const localReach = rules.boostSpeed * horizon + 4;
   for (const rival of others) {
+    const h = rival.body[0], headDistance = distance(h, head);
+    if (headDistance > sight + (rival.body.length - 1) * rules.segment + 0.5) continue;
     const contact = rules.radius(snake) + rules.radius(rival);
     const speed = rival.boosting ? rules.boostSpeed : rules.speed;
     for (let i = 0; i < rival.body.length; i++) {
       const p = rival.body[i];
-      if (Math.abs(p.x - head.x) > localReach || Math.abs(p.y - head.y) > localReach) continue;
+      const dx = p.x-head.x, dy = p.y-head.y;
+      if (Math.abs(dx) > localReach || Math.abs(dy) > localReach || dx*dx+dy*dy > sight*sight) continue;
       const vacates = (rival.body.length - i) * rules.segment / rules.speed + STEP;
       const obstacle = {x:p.x, y:p.y, radius:contact + 0.15};
       for (let k = 0; k < STEPS && k * STEP < vacates; k++) frames[k].push(obstacle);
     }
-    const h = rival.body[0];
-    if (distance(h, head) > localReach + speed * horizon) continue;
+    if (headDistance > Math.min(sight,localReach + speed*horizon)) continue;
     const vx = Math.cos(rival.angle) * speed, vy = Math.sin(rival.angle) * speed;
     const trailSeconds = Math.max(rules.segment, (rival.body.length - 1) * rules.segment) / speed;
     for (let k = 0; k < STEPS; k++) {
@@ -147,12 +157,70 @@ function evaluateArc(snake, goal, aim, speed, frames, rules) {
   return {score, minGap};
 }
 
+// Cross a competitor's line from the front flank while it heads toward the
+// same food. The committed point is fixed in the world, never a homing target.
+function crossingPoint(snake, rival, food, rules) {
+  const h = snake.body[0], r = rival.body[0];
+  const vx = Math.cos(rival.angle), vy = Math.sin(rival.angle);
+  const dx = h.x-r.x, dy = h.y-r.y;
+  const ahead = dx*vx + dy*vy, side = dy*vx - dx*vy;
+  if (ahead < 3 || ahead > 11 || Math.abs(side) < 2.5 || Math.abs(side) > 6.5 ||
+      Math.cos(snake.angle-rival.angle) < 0.15) return null;
+  const foodX = food.x-r.x, foodY = food.y-r.y;
+  const foodAhead = foodX*vx + foodY*vy;
+  if (Math.abs(foodY*vx-foodX*vy) > 3.3 || foodAhead < ahead || foodAhead > ahead+10) return null;
+  const advance = 2.15, farSide = -Math.sign(side)*2.2;
+  const x = r.x+vx*(ahead+advance)-vy*farSide, y = r.y+vy*(ahead+advance)+vx*farSide;
+  const turn = Math.abs(delta(Math.atan2(y-h.y,x-h.x),snake.angle));
+  const crossingTime = Math.hypot(advance,side)/rules.speed + turn/(2*rules.turnRate);
+  const lead = (ahead+advance)/(rival.boosting ? rules.boostSpeed : rules.speed)-crossingTime;
+  const tailTime = (snake.body.length-1)*rules.segment/rules.speed;
+  if (turn > 1.1 || lead < 0.42 || lead > Math.min(1.3,tailTime+0.24)) return null;
+  return {x,y,id:rival.id,heading:rival.angle,foodX:food.x,foodY:food.y};
+}
+
+function cutAcross(snake, food, rivals, frames, rules, now) {
+  let cut = snake.laneCut;
+  const head = snake.body[0];
+  if (!food || snake.shieldUntil > now) { snake.laneCut = null; return null; }
+  if (!cut && now >= (snake.nextCutAt ?? 0) && distance(head,food) < 14) {
+    for (const rival of rivals) {
+      if (rival.shieldUntil > now) continue;
+      const point = crossingPoint(snake,rival,food,rules);
+      if (point && (!cut || distance(head,point)<distance(head,cut))) cut = point;
+    }
+  }
+  if (!cut) return null;
+  const rival = rivals.find(r => r.id === cut.id);
+  const angle = Math.atan2(cut.y-head.y,cut.x-head.x);
+  if (!rival || rival.shieldUntil > now || now >= (cut.until ?? Infinity) ||
+      Math.abs(delta(rival.angle,cut.heading)) > 0.48 || distance(head,cut) < 0.8 ||
+      Math.hypot(cut.foodX-food.x,cut.foodY-food.y) > 2.8 ||
+      evaluateArc(snake,cut,angle,rules.speed,frames,rules).minGap < 0.85) {
+    snake.laneCut = null;
+    return null;
+  }
+  if (!snake.laneCut) {
+    cut.until = now+1450;
+    snake.laneCut = cut;
+    snake.nextCutAt = now+5200;
+  }
+  return angle;
+}
+
 export function planBotMove(game, snake, rules, now) {
   const head = snake.body[0];
+  const profile = foragers[snake.id] ?? foragers.b1;
   const others = game.snakes.filter(other => other !== snake && other.alive);
-  const frames = forecastHazards(snake, others, rules);
-  const food = chooseFood(game, snake, others, rules, now, frames);
-  const goal = food ?? {x:rules.width / 2, y:rules.height / 2};
+  const frames = forecastHazards(snake, others, rules, profile.sight);
+  const rivals = others.filter(other => distance(head,other.body[0]) <= profile.sight);
+  const food = chooseFood(game, snake, rivals, rules, now, frames, profile);
+  if (snake.id === 'b4') {
+    const angle = cutAcross(snake,food,rivals,frames,rules,now);
+    if (angle !== null) return {angle, boost:false, food};
+  }
+  // Keep searching on the current heading when a patch leaves sight.
+  const goal = food ?? {x:head.x+8*Math.cos(snake.angle), y:head.y+8*Math.sin(snake.angle)};
   const bearing = Math.atan2(goal.y - head.y, goal.x - head.x);
   const aims = [bearing, snake.target, ...OFFSETS.map(offset => snake.angle + offset)];
   let best = -Infinity, angle = bearing;

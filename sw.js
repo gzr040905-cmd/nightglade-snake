@@ -1,9 +1,9 @@
 const scope = self.registration.scope;
 const prefix = "coil-offline:" + scope + ":";
-const cacheName = prefix + "78f88d45f8106cea39d48f19";
+const cacheName = prefix + "badadda0bf9c4d24d55b422f";
 const home = new URL("./", scope).href;
 const index = new URL("index.html", scope).href;
-const files = ["arena.js","art.js","bot-brain.mjs","client.js","engine.mjs","glade-world.webp","index.html","night-garden-small.webp","night-garden.webp","peer-room.mjs","peerjs.min.js","rewards.mjs","style.css","trail-wire.mjs"];
+const files = ["arena.js","art.js","bot-brain.mjs","client.js","engine.mjs","fruit-art.mjs","glade-world.webp","index.html","night-garden-small.webp","night-garden.webp","peer-room.mjs","peerjs.min.js","rewards.mjs","style.css","trail-wire.mjs"];
 const assets = new Set(files.map(name => name === "index.html" ? home : new URL(name, scope).href));
 
 self.addEventListener("install", event => {

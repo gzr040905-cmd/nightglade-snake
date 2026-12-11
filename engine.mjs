@@ -40,21 +40,47 @@ function spawnAt(snake, x, y, angle, shieldUntil = 0) {
   });
 }
 
-function addFood(game) {
-  // Most food grows in patches. Occasional outliers lead players to the next patch.
-  let ambientCount = game.food.reduce((n, f) => n + (f.kind ? 0 : 1), 0);
-  for (let attempt = 0; ambientCount < FOOD_COUNT && attempt < FOOD_COUNT * 8; attempt++) {
-    const center = GLADES[Math.floor(Math.random() * GLADES.length)];
-    const a = Math.random() * TAU, d = Math.sqrt(Math.random()) * 5.8;
-    const scattered = Math.random() < 0.17;
-    const x = scattered ? 3 + Math.random() * (WIDTH - 6) : center[0] + Math.cos(a) * d;
-    const y = scattered ? 3 + Math.random() * (HEIGHT - 6) : center[1] + Math.sin(a) * d;
-    const p = { x: precision(x), y: precision(y), value: Math.random() < 0.16 ? 3 : 1 };
-    if (game.food.some(f => squared(f, p) < 0.8 ** 2)) continue;
-    if (game.snakes.some(s => s.body.some(b => squared(b, p) < 0.9 ** 2))) continue;
-    game.food.push(p);
-    ambientCount++;
+function fruitPatch(count) {
+  const center = GLADES[Math.floor(Math.random() * GLADES.length)];
+  const direction = Math.random() * TAU, offset = Math.sqrt(Math.random()) * 5;
+  let { x, y } = point(center[0], center[1], direction, offset);
+  if (Math.random() < 0.32) {
+    x = 3 + Math.random() * (WIDTH - 6);
+    y = 3 + Math.random() * (HEIGHT - 6);
   }
+  let angle = Math.random() * TAU;
+  const bend = (Math.random() < 0.5 ? -1 : 1) * (0.18 + Math.random() * 0.2);
+  const spacing = 1.65 + Math.random() * 0.45;
+  const ripeEnd = Math.random() < (count === 1 ? 0.16 : 0.6);
+  const fruit = [];
+  for (let i = 0; i < count; i++) {
+    fruit.push({ x: precision(x), y: precision(y), value: i === count - 1 && ripeEnd ? 3 : 1 });
+    x += spacing * Math.cos(angle);
+    y += spacing * Math.sin(angle);
+    angle += bend;
+  }
+  return fruit;
+}
+
+function addFood(game) {
+  let missing = FOOD_COUNT - game.food.reduce((n, f) => n + (f.kind ? 0 : 1), 0);
+  if (missing <= 0) return;
+  // A route can ripen one pickup at a time as players eat elsewhere.
+  let pending = game.growingPatch ?? [];
+  const maxAttempts = missing + 24;
+  for (let attempt = 0; missing > 0 && attempt < maxAttempts; attempt++) {
+    if (!pending.length) pending = fruitPatch(Math.random() < 0.6 ? 4 : 1);
+    const blocked = pending.some(p => !inside(p, 2) || game.food.some(f => squared(f, p) < 1.05 ** 2) ||
+      game.snakes.some(s => s.body.some(b => squared(b, p) < 1.3 ** 2)));
+    if (blocked) {
+      pending = [];
+      continue;
+    }
+    const ripe = pending.splice(0, missing);
+    game.food.push(...ripe);
+    missing -= ripe.length;
+  }
+  game.growingPatch = pending;
 }
 
 export function createGame(now = Date.now(), { players = 2, mode = 'classic' } = {}) {
@@ -66,7 +92,7 @@ export function createGame(now = Date.now(), { players = 2, mode = 'classic' } =
     game.snakes.push(snake);
   }
   // Symmetric opening routes let either human learn steering and reach stage two.
-  for (const [dx, dy, value] of [[1.7, 0, 1], [3.4, 0.3, 1], [5.2, 0.4, 3], [7.1, 0.25, 1]]) {
+  for (const [dx, dy, value] of [[1.55, 0, 1], [3.0, 0.15, 1], [4.42, 0.62, 1], [5.72, 1.4, 3]]) {
     game.food.push({ x: 34 + dx, y: 32 + dy, value }, { x: 62 - dx, y: 32 - dy, value });
   }
   if (game.mode === 'reward') syncRewards(game, now, WIDTH, HEIGHT);
