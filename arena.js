@@ -451,7 +451,7 @@ function resources(doc) {
 }
 const views=new WeakMap();
 function makeView(canvas) {
-  const v={shared:resources(canvas.ownerDocument),actors:new Map(),bonuses:[],lastScene:null,lastTime:0,
+  const v={shared:resources(canvas.ownerDocument),actors:new Map(),bonuses:[],tailFlashes:new Map(),lastScene:null,lastTime:0,
     camera:null,drawn:false,blendMs:50,updated:0,previousElapsed:0,respawnId:null,zoom:1,
     motionPreference:canvas.ownerDocument.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)"),
     motion:true,feedbackExpiry:0};
@@ -468,9 +468,12 @@ function snapshot(v,scene,t,reset) {
   v.blendMs=reset?0:clamp(measured>0?measured:50,25,350);
   v.previousElapsed=scene.elapsedMs||0;v.updated=t;
   if(reset){v.actors.clear();v.feedbackExpiry=0;}
+  v.tailFlashes.clear();
   v.bonuses=scene.mode==="reward"&&scene.reward?.active ? scene.food.filter(f=>f.kind==="bonus") : [];
   for(let i=0;i<scene.snakes.length;i++){
     const s=scene.snakes[i];
+    const sinceDeath=scene.elapsedMs-s.lastDeath?.atMs;
+    if(sinceDeath>=0 && sinceDeath<1000)v.tailFlashes.set(s.id+":"+s.deathId,t-sinceDeath);
     let actor=v.actors.get(s.id);
     if(!actor){
       actor={id:s.id,seed:i*1.9,path:[],nodes:[],used:0,current:null,previous:null};
@@ -567,7 +570,30 @@ function border(ctx,scene,cam) {
   if(cam.top+cam.height>h-range)edge(w,h,-1,0,w,w-cam.left-cam.width,w-cam.left);
   if(cam.left<range)edge(0,h,0,-1,h,h-cam.top-cam.height,h-cam.top);
 }
-function drawFood(ctx,scene,v,t) {
+function starHalo(ctx,fruit,time) {
+  const r=1.03+.06*Math.sin(time*.0035);
+  ctx.save();ctx.translate(fruit.x,fruit.y);ctx.lineCap="round";
+  for(let i=0;i<4;i++){
+    const a=i*Math.PI/2;
+    ctx.beginPath();ctx.arc(0,0,r,a+.16,a+1.18);
+    ctx.strokeStyle="#835721";ctx.lineWidth=.15;ctx.stroke();
+    ctx.strokeStyle="#fff3ae";ctx.lineWidth=.075;ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function dropTailGlimmer(ctx,fruit,age,motion) {
+  const angle=fruit.tailAngle;
+  const glint=motion?Math.sin(Math.PI*age/1000):.7;
+  ctx.save();ctx.translate(fruit.x,fruit.y);ctx.rotate(angle);
+  ctx.globalAlpha=glint;
+  star(ctx,.91,-.07,.20+glint*.09,"#467c79");
+  star(ctx,.91,-.07,.13+glint*.07,"#efffda");
+  star(ctx,1.18,.15,.11+glint*.05,"#e8ffed");
+  ctx.restore();
+}
+
+function drawFood(ctx,scene,v,t,nearest,now) {
   const cam=v.camera,padding=1.2,doc=ctx.canvas.ownerDocument;
   for(const f of scene.food){
     if(f.x<cam.left-padding||f.y<cam.top-padding||f.x>cam.left+cam.width+padding||f.y>cam.top+cam.height+padding)continue;
@@ -575,7 +601,12 @@ function drawFood(ctx,scene,v,t) {
     const phase=t*.0023+f.x*.83+f.y;
     const d=bonus?2.28*(1+.03*Math.sin(phase)):kind==="pear"?1.83:1.60;
     const icon=getFruitSprite(doc,kind,dropped);
+    if(f===nearest)starHalo(ctx,f,t);
     ctx.drawImage(icon,f.x-d/2,f.y-d/2,d,d);
+    if(dropped && f.dropIndex===f.dropCount-1 && Number.isFinite(f.tailAngle)){
+      const age=now-v.tailFlashes.get(f.dropGroup);
+      if(age>=0 && age<1000)dropTailGlimmer(ctx,f,age,v.motion);
+    }
     if(bonus){
       ctx.globalAlpha=.62+.22*Math.sin(phase);
       star(ctx,f.x+.66,f.y-.57,.13,"#74471e");
@@ -685,44 +716,121 @@ function label(ctx,v,actor,seat,preview) {
   ctx.fillStyle="#f1fff6";ctx.fillText(title,centerX,cy+.6);
   if(own&&actor.pickup)return {headX:x,headY:y,below,left:centerX-w/2,right:centerX+w/2};
 }
-function rewardRadar(ctx,v,head,x,y,sx,sy) {
-  const cam=v.camera;
+export function nearestStar(fruit,head) {
   let target=null,nearest=Infinity;
-  for(const f of v.bonuses){
-    if(!head)break;
-    if(f.x>=cam.left&&f.x<=cam.left+cam.width&&f.y>=cam.top&&f.y<=cam.top+cam.height)continue;
+  if(!head)return null;
+  for(const f of fruit){
     const d=(head.x-f.x)**2+(head.y-f.y)**2;
     if(d<nearest){nearest=d;target=f;}
   }
-  if(target){
-    const ax=x+head.x*sx,ay=y+head.y*sy,bx=x+target.x*sx,by=y+target.y*sy;
-    ctx.save();ctx.setLineDash([2,2]);line(ctx,"#593c65",2.3,ax,ay,bx,by);
-    line(ctx,"#ffe2fb",1,ax,ay,bx,by);ctx.restore();
-  }
-  for(const f of v.bonuses){
-    const mx=x+f.x*sx,my=y+f.y*sy,r=f===target?4.6:3.5;
-    ellipse(ctx,"#422849",mx,my,r*.84,r);
-    star(ctx,mx,my,r,f===target?"#fff0b7":"#e9b4fc");
-  }
   return target;
 }
-function fruitBearing(ctx,target,head,right,top) {
-  const w=53,h=19,x=right-w;
-  ctx.save();
-  ctx.fillStyle="#231d31f5";ctx.strokeStyle="#c79ac5";ctx.lineWidth=1;
-  ctx.beginPath();ctx.roundRect(x,top,w,h,6);ctx.fill();ctx.stroke();
-  ctx.font="650 11px system-ui, sans-serif";ctx.textAlign="left";ctx.textBaseline="middle";
-  ctx.fillStyle="#f9e3f8";ctx.fillText("星果",x+6,top+h/2+.5);
-  ctx.translate(right-12,top+h/2);ctx.rotate(Math.atan2(target.y-head.y,target.x-head.x));
-  ctx.lineJoin=ctx.lineCap="round";
-  line(ctx,"#fff0ba",2.2,-5,0,4,0);
-  ctx.beginPath();ctx.moveTo(0,-3.8);ctx.lineTo(4.6,0);ctx.lineTo(0,3.8);ctx.stroke();
-  ctx.restore();
+
+function currentHead(actor,scene,blend) {
+  const end=actor?.current?.body[0];
+  if(!end||!actor.current.alive||actor.scene!==scene)return null;
+  const start=actor.previous?.body[0];
+  return start?{x:mix(start.x,end.x,blend),y:mix(start.y,end.y,blend)}:end;
 }
-function minimap(ctx,v,scene,seat,width) {
-  const cam=v.camera;
-  const w=width<480?clamp(width*.238,74,90):100,h=w*scene.rows/scene.cols;
-  const x=width-w-(width<480?10:13),y=width<480?10:13;
+function onScreen(v,p) {
+  const c=v.camera;
+  return p && p.x>=c.left && p.y>=c.top && p.x<=c.left+c.width && p.y<=c.top+c.height;
+}
+
+function guideLayout(v,canvas,scene,duel) {
+  const previous=v.guides,empty=scene.reward?.active && !v.bonuses.length;
+  if(previous && previous.w===v.width && previous.h===v.height && previous.duel===duel &&
+     previous.mode===scene.mode && previous.empty===empty && previous.ratio===scene.rows/scene.cols)return previous;
+  const width=v.width, height=v.height;
+  const host=canvas.parentElement, win=canvas.ownerDocument.defaultView;
+  const css=win?.getComputedStyle(canvas);
+  const inset=key=>parseFloat(css?.getPropertyValue("--safe-"+key))||0;
+  const left=inset("left"),right=inset("right"),bottom=inset("bottom");
+  const margin=width<480?10:13;
+  const mw=width<480?clamp(width*.238,74,90):100,mh=mw*scene.rows/scene.cols;
+  const map={x:width-Math.max(right+4,margin)-mw,y:margin,w:mw,h:mh};
+  const bounds={left:left+22,top:22,right:width-right-22,bottom:height-bottom-22};
+  const blocked=[{left:map.x-4,top:map.y-4,right:map.x+mw+4,bottom:map.y+mh+4}];
+  const ranks=host?.querySelector(".duel-places");
+  if(ranks){
+    const rankRight=width-map.x-mw-3,rankTop=map.y+mh+7;
+    ranks.style.setProperty("--rank-right",rankRight+"px");
+    ranks.style.setProperty("--rank-top",rankTop+"px");
+    if(duel)blocked.push({left:width-rankRight-124,top:rankTop,right:width-rankRight,bottom:rankTop+24});
+  }
+  const frame=canvas.getBoundingClientRect();
+  for(const node of host?.querySelectorAll(".field-readouts,.touch-side")||[]){
+    const b=node.getBoundingClientRect();
+    if(!b.width||!b.height)continue;
+    blocked.push({left:b.left-frame.left,top:b.top-frame.top,right:b.right-frame.left+4,bottom:b.bottom-frame.top+3});
+  }
+  v.guides={w:width,h:height,ratio:scene.rows/scene.cols,duel,mode:scene.mode,empty,map,bounds,blocked};
+  return v.guides;
+}
+
+// First intersect the bearing with the inset frame. If a thumb control or the
+// radar covers that point, use the nearest free stretch of the perimeter.
+export function edgeMarkerPosition(origin,point,bounds,blocked,radius=20) {
+  const {left,top,right,bottom}=bounds;
+  if(right<=left||bottom<=top)return null;
+  const dx=point.x-origin.x,dy=point.y-origin.y;
+  if(!dx&&!dy)return null;
+  const x=clamp(origin.x,left,right), y=clamp(origin.y,top,bottom);
+  const tx=dx>0?(right-x)/dx:dx<0?(left-x)/dx:Infinity;
+  const ty=dy>0?(bottom-y)/dy:dy<0?(top-y)/dy:Infinity;
+  const t=Math.min(tx,ty), ix=x+t*dx, iy=y+t*dy;
+  let best=null,distance=Infinity;
+  function edge(vertical,fixed,lo,hi){
+    const ideal=vertical?iy:ix;
+    function consider(value){
+      if(value<lo||value>hi)return;
+      const cx=vertical?fixed:value,cy=vertical?value:fixed;
+      for(const b of blocked){
+        if(cx>b.left-radius&&cx<b.right+radius&&cy>b.top-radius&&cy<b.bottom+radius)return;
+      }
+      const d=(cx-ix)**2+(cy-iy)**2;
+      if(d<distance){distance=d;best={x:cx,y:cy,angle:Math.atan2(dy,dx)};}
+    }
+    consider(clamp(ideal,lo,hi));
+    if(!distance)return;
+    for(const b of blocked){
+      consider((vertical?b.top:b.left)-radius);
+      consider((vertical?b.bottom:b.right)+radius);
+    }
+  }
+  edge(true,left,top,bottom);edge(true,right,top,bottom);
+  edge(false,top,left,right);edge(false,bottom,left,right);
+  return best;
+}
+
+function drawEdgeGuides(ctx,v,layout,head,fruit,friend,friendId) {
+  if(!head)return;
+  const screen=p=>({x:(p.x-v.camera.left)*v.zoom,y:(p.y-v.camera.top)*v.zoom});
+  const origin=screen(head);
+  let occupied=layout.blocked;
+  function marker(target,id) {
+    if(!target||onScreen(v,target))return;
+    const pos=edgeMarkerPosition(origin,screen(target),layout.bounds,occupied);
+    if(!pos)return;
+    const {x,y,angle}=pos,stroke=id?SKINS[id].rim:"#885d25";
+    ctx.save();ctx.translate(x,y);ctx.rotate(angle);
+    ctx.fillStyle=id?SKINS[id].skin:"#ffda70";ctx.strokeStyle=stroke;ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.moveTo(10,-5);ctx.lineTo(18.4,0);ctx.lineTo(10,5);ctx.closePath();ctx.fill();ctx.stroke();
+    ctx.beginPath();ctx.arc(0,0,12.5,0,TAU);ctx.fillStyle=id?"#f1fae9":"#fff6cf";ctx.fill();ctx.stroke();
+    if(id)snakeHead(ctx,0,0,0,7.1,SKINS[id],0,1);
+    else{
+      ctx.rotate(-angle);
+      ctx.drawImage(getFruitSprite(ctx.canvas.ownerDocument,"starfruit"),-14,-14,28,28);
+    }
+    ctx.restore();
+    occupied=[...occupied,{left:x-17,top:y-17,right:x+17,bottom:y+17}];
+  }
+  marker(fruit,null);
+  marker(friend,friendId);
+}
+
+function minimap(ctx,v,scene,seat,map) {
+  const cam=v.camera,{x,y,w,h}=map;
   const photo=v.shared.photo||v.shared.terrain;if(!photo)return;
   ctx.save();
   ctx.fillStyle="#fff5d9";ctx.beginPath();ctx.roundRect(x-3,y-3,w+6,h+6,7);ctx.fill();
@@ -737,7 +845,11 @@ function minimap(ctx,v,scene,seat,width) {
   ctx.strokeStyle="#fff9db";ctx.lineWidth=.9;ctx.strokeRect(vx,vy,vw,vh);
   const local=v.actors.get(seat);
   const head=local?.scene===scene&&local.used&&local.current.alive?local.path[0]:null;
-  const target=v.bonuses.length?rewardRadar(ctx,v,head,x,y,sx,sy):null;
+  for(const f of v.bonuses){
+    const mx=x+f.x*sx,my=y+f.y*sy;
+    ellipse(ctx,"#644a30",mx,my,3.2,3.6);
+    star(ctx,mx,my,3.5,"#ffe5a1");
+  }
   function markSnake(s){
     if(!s?.alive||!s.body[0])return;
     const own=s.id===seat,other=s.id==="p1"||s.id==="p2";
@@ -752,7 +864,6 @@ function minimap(ctx,v,scene,seat,width) {
   for(const s of scene.snakes)if(s.id!==seat&&(s.id==="p1"||s.id==="p2"))markSnake(s);
   if(local?.scene===scene)markSnake(local.current);
   ctx.restore();
-  if(target)fruitBearing(ctx,target,head,x+w+3,y+h+6);
 }
 /** Convert a world coordinate to viewport CSS pixels, the same space as pointer.clientX/Y. */
 export function worldToScreen(canvas,point) {
@@ -796,6 +907,8 @@ export function drawArena(canvas,game=null,options={}) {
   const blend=v.motion&&v.blendMs?clamp((t-v.updated)/v.blendMs,0,1):1;
   const anim=v.motion&&!doc.hidden?t:0;
   viewport(v,w,h,scene,seat,preview,blend,dt,reset);
+  const head=preview?null:currentHead(v.actors.get(seat),scene,blend);
+  const nearest=nearestStar(v.bonuses,head);
   const cam=v.camera,z=v.zoom,dpr=Math.min(doc.defaultView?.devicePixelRatio||1,2);
   const pixelW=Math.max(1,Math.round(w*dpr)),pixelH=Math.max(1,Math.round(h*dpr));
   if(canvas.width!==pixelW)canvas.width=pixelW;
@@ -806,7 +919,7 @@ export function drawArena(canvas,game=null,options={}) {
   ctx.save();
   ctx.scale(z,z);ctx.translate(-cam.left,-cam.top);ctx.lineCap="round";ctx.lineJoin="round";
   border(ctx,scene,cam);
-  motes(ctx,cam,anim);drawFood(ctx,scene,v,anim);
+  motes(ctx,cam,anim);drawFood(ctx,scene,v,anim,onScreen(v,nearest)?nearest:null,t);
   for(let pass=0;pass<2;pass++){
     for(const actor of v.actors.values()){
       const id=actor.id,player=id==="p1"||id==="p2";
@@ -826,6 +939,11 @@ export function drawArena(canvas,game=null,options={}) {
     const badge=label(ctx,v,actor,seat,preview);
     if(!preview)pickupFeedback(ctx,v,actor,seat,t,badge);
   }
-  if(!preview)minimap(ctx,v,scene,seat,w);
+  if(!preview){
+    const friendId=seat==="p1"?"p2":"p1",friend=v.actors.get(friendId);
+    const layout=guideLayout(v,canvas,scene,friend?.scene===scene);
+    drawEdgeGuides(ctx,v,layout,head,nearest,currentHead(friend,scene,blend),friendId);
+    minimap(ctx,v,scene,seat,layout.map);
+  }
   v.drawn=true;
 }

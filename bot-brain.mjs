@@ -7,8 +7,7 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const balanced = { sight:20, cluster:0.27, clusterCap:2.3, traffic:2.1 };
 const rover = { ...balanced, sight:25 };
 const grazer = { sight:17, cluster:0.54, clusterCap:4.0, traffic:3.8 };
-// Extra pairs use matching foraging strategies on opposite sides of the map.
-// Only b4 cuts lanes. Food races stay limited to the original two opportunists.
+// The two rovers b5/b6 also salvage marked trails. Only b4 cuts lanes.
 const foragers = {
   b1:balanced, b2:rover, b3:grazer, b4:{ ...balanced, sight:22 },
   b5:rover, b6:rover, b7:grazer, b8:grazer, b9:balanced, b10:balanced
@@ -36,10 +35,17 @@ function canWinFoodRace(snake, food, others, rules, now) {
   return runnable;
 }
 
-function chooseFood(game, snake, others, rules, now, frames, profile) {
+function markedTrail(food) {
+  return food.kind === 'drop' && typeof food.dropGroup === 'string' &&
+    Number.isInteger(food.dropIndex) && food.dropIndex >= 0 && food.dropIndex < food.dropCount &&
+    Number.isInteger(food.dropCount) && food.dropCount > 1;
+}
+
+function chooseFood(game, snake, others, rules, now, frames, profile, skipTrails) {
   const head = snake.body[0];
   const options = [];
   for (const food of game.food) {
+    if (skipTrails && markedTrail(food)) continue;
     const dx = food.x - head.x, dy = food.y - head.y;
     if (Math.abs(dx) > profile.sight || Math.abs(dy) > profile.sight) continue;
     const range = Math.hypot(dx, dy);
@@ -160,6 +166,79 @@ function evaluateArc(snake, goal, aim, speed, frames, rules) {
   return {score, minGap};
 }
 
+// The first forecast frame includes nearby body segments even when their owner's
+// head is far away. Reject a blocked approach before steering toward the food.
+function safeTrailApproach(snake, food, frames, rules) {
+  const h=snake.body[0], dx=food.x-h.x, dy=food.y-h.y, length2=dx*dx+dy*dy;
+  const margin=rules.radius(snake)+.45;
+  if (Math.min(food.x,food.y,rules.width-food.x,rules.height-food.y)<margin) return false;
+  for (const obstacle of frames[0]) {
+    const projection=((obstacle.x-h.x)*dx+(obstacle.y-h.y)*dy)/(length2||1);
+    const u=Math.max(0,Math.min(1,projection));
+    const x=h.x+u*dx-obstacle.x, y=h.y+u*dy-obstacle.y;
+    if (x*x+y*y<(obstacle.radius+.35)**2) return false;
+  }
+  return evaluateArc(snake,food,Math.atan2(dy,dx),rules.speed,frames,rules).minGap>.65;
+}
+
+function scavenge(game, snake, rivals, frames, rules, now, sight) {
+  const head=snake.body[0], quiet=snake.id==='b6';
+  if (snake.shieldUntil>now || snake.salvage?.deathId!==snake.deathId) snake.salvage=null;
+  if (snake.shieldUntil>now || snake.salvage?.blockedUntil>now) return null;
+
+  const groups=new Map(), reach=Math.min(sight,rules.boostSpeed*STEP*STEPS+3.5);
+  for (const food of game.food) {
+    if (!markedTrail(food) || (quiet && food.dropIndex<Math.floor(food.dropCount/2))) continue;
+    let group=groups.get(food.dropGroup);
+    if (!group) { group=[]; groups.set(food.dropGroup,group); }
+    group.push(food);
+  }
+  // Preserve the real ends of the remaining line. Cropping by sight first
+  // would turn a middle fragment at the edge of vision into a false endpoint.
+  for (const group of groups.values()) group.sort((a,b)=>a.dropIndex-b.dropIndex);
+
+  function available(food) {
+    const range=distance(head,food);
+    if (range>reach) return false;
+    const turn=Math.abs(delta(Math.atan2(food.y-head.y,food.x-head.x),snake.angle));
+    const arrivalMs=1000*(Math.max(0,range-1.1)/rules.speed+turn/rules.turnRate);
+    return now+arrivalMs<food.droppedAt+rules.dropLifetime &&
+      (!quiet || rivals.every(r=>distance(r.body[0],food)>4.8)) &&
+      safeTrailApproach(snake,food,frames,rules);
+  }
+  const active=snake.salvage;
+  if (active?.direction) {
+    const group=groups.get(active.group);
+    const next=active.direction>0 ? group?.find(f=>f.dropIndex>=active.index) :
+      group?.findLast(f=>f.dropIndex<=active.index);
+    if (next) {
+      if (available(next)) { active.index=next.dropIndex; return next; }
+      snake.salvage={deathId:snake.deathId,blockedUntil:now+1200};
+      return null;
+    }
+    snake.salvage=null;
+  }
+
+  const entries=[];
+  for (const group of groups.values()) {
+    const last=group.at(-1);
+    for (const food of group) {
+      if (!quiet && food!==group[0] && food!==last) continue;
+      let cost=distance(head,food);
+      if (cost>reach) continue;
+      if (quiet) for (const rival of rivals) cost+=Math.max(0,8-distance(rival.body[0],food));
+      entries.push({food,cost,direction:food===last?-1:1});
+    }
+  }
+  entries.sort((a,b)=>a.cost-b.cost);
+  for (const {food,direction} of entries) {
+    if (!available(food)) continue;
+    snake.salvage={group:food.dropGroup,index:food.dropIndex,direction,deathId:snake.deathId};
+    return food;
+  }
+  return null;
+}
+
 // Cross a competitor's line from the front flank while it heads toward the
 // same food. The committed point is fixed in the world, never a homing target.
 function crossingPoint(snake, rival, food, rules) {
@@ -217,7 +296,9 @@ export function planBotMove(game, snake, rules, now) {
   const others = game.snakes.filter(other => other !== snake && other.alive);
   const frames = forecastHazards(snake, others, rules, profile.sight);
   const rivals = others.filter(other => distance(head,other.body[0]) <= profile.sight);
-  const food = chooseFood(game, snake, rivals, rules, now, frames, profile);
+  const scavenger=snake.id==='b5' || snake.id==='b6';
+  const trail=scavenger ? scavenge(game,snake,rivals,frames,rules,now,profile.sight) : null;
+  const food = trail ?? chooseFood(game, snake, rivals, rules, now, frames, profile, scavenger);
   if (snake.id === 'b4') {
     const angle = cutAcross(snake,food,rivals,frames,rules,now);
     if (angle !== null) return {angle, boost:false, food};
@@ -232,7 +313,7 @@ export function planBotMove(game, snake, rules, now) {
     if (score > best) { best = score; angle = aim; }
   }
   let boost = false;
-  if (food && distance(head, goal) > 4.8 && snake.energy > (snake.boostHeld ? 32 : 72) &&
+  if (!trail && food && distance(head, goal) > 4.8 && snake.energy > (snake.boostHeld ? 32 : 72) &&
       Math.abs(delta(angle, snake.angle)) < 0.28 && Math.abs(delta(angle, bearing)) < 0.4) {
     boost = evaluateArc(snake, goal, angle, rules.boostSpeed, frames, rules).minGap > 1.0;
   }

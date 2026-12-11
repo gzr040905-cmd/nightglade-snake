@@ -63,10 +63,10 @@ function fruitPatch(count, world) {
   let angle = Math.random() * TAU;
   const bend = (Math.random() < 0.5 ? -1 : 1) * (0.18 + Math.random() * 0.2);
   const spacing = 1.65 + Math.random() * 0.45;
-  const ripeEnd = Math.random() < (count === 1 ? 0.16 : 0.6);
   const fruit = [];
   for (let i = 0; i < count; i++) {
-    fruit.push({ x: precision(x), y: precision(y), value: i === count - 1 && ripeEnd ? 3 : 1 });
+    // Singles are berries; a bend of berries leads to one pear at its exit.
+    fruit.push({ x: precision(x), y: precision(y), value: count > 1 && i === count - 1 ? 3 : 1 });
     x += spacing * Math.cos(angle);
     y += spacing * Math.sin(angle);
     angle += bend;
@@ -81,7 +81,7 @@ function addFood(game, world) {
   let pending = game.growingPatch ?? [];
   const maxAttempts = missing + 24;
   for (let attempt = 0; missing > 0 && attempt < maxAttempts; attempt++) {
-    if (!pending.length) pending = fruitPatch(Math.random() < 0.6 ? 4 : 1, world);
+    if (!pending.length) pending = fruitPatch(Math.random() < 0.5 ? 4 + Math.floor(Math.random() * 3) : 1, world);
     const blocked = pending.some(p => !inside(p, 2, world) || game.food.some(f => squared(f, p) < 1.05 ** 2) ||
       game.snakes.some(s => s.body.some(b => squared(b, p) < 1.3 ** 2)));
     if (blocked) {
@@ -282,15 +282,20 @@ function dropBodies(game, crashed, now, world) {
     });
   }
   for (const {snake:s, count, value} of batches) {
+    const dropGroup = `${s.id}:${(s.deathId ?? 0) + 1}`;
+    const tail = s.body.length - 1;
     for (let i = 0; i < count; i++) {
-      const index = (i + 0.5) * (s.body.length - 1) / count;
-      const a = s.body[Math.floor(index)], b = s.body[Math.ceil(index)];
-      const mix = index % 1;
+      const index = count === 1 ? tail : (0.5 + i) * tail / (count - 0.5);
+      const base = Math.max(0, Math.min(tail-1, Math.floor(index)));
+      const a = s.body[base], b = s.body[Math.min(tail,base+1)];
+      const mix = index - base;
+      const angle = a.x === b.x && a.y === b.y ? wrap(s.angle+Math.PI) : Math.atan2(b.y-a.y,b.x-a.x);
       game.food.push({
         x: precision(clamp(a.x + (b.x - a.x) * mix, 0.7, world.width - 0.7)),
         y: precision(clamp(a.y + (b.y - a.y) * mix, 0.7, world.height - 0.7)),
         value: Math.floor((i + 1) * value / count) - Math.floor(i * value / count),
-        kind: 'drop', droppedAt: now
+        kind: 'drop', droppedAt: now, dropGroup, dropIndex:i, dropCount:count,
+        tailAngle: Math.round(angle*1000)/1000
       });
     }
   }
@@ -370,6 +375,12 @@ export function snapshotGame(game, now = Date.now()) {
       respawnInMs: s.alive ? 0 : Math.max(0, Math.ceil((s.respawnAt ?? 0) - now)),
       shieldMs: s.alive ? Math.max(0, Math.ceil((s.shieldUntil ?? 0) - now)) : 0
     })),
-    food: (rewards?.food ?? game.food).map(({ x, y, value, kind }) => kind ? { x, y, value, kind } : { x, y, value })
+    food: (rewards?.food ?? game.food).map(f => {
+      const {x,y,value,kind} = f;
+      if (!kind) return {x,y,value};
+      if (kind !== 'drop' || !f.dropGroup) return {x,y,value,kind};
+      const {dropGroup,dropIndex,dropCount,tailAngle} = f;
+      return {x,y,value,kind,dropGroup,dropIndex,dropCount,tailAngle};
+    })
   };
 }

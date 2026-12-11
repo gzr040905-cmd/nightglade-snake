@@ -166,6 +166,16 @@ function renderStats(snakes, mine) {
   const list = byId("rankList");
   if (!list) return;
   const sorted = [...snakes].sort((a,b) => b.score - a.score);
+  const duelRanks = byId("duelRanks");
+  const place = seat => sorted.findIndex(snake => snake.id === seat) + 1;
+  const myPlace = place(mine);
+  const friendPlace = place(mine === "p1" ? "p2" : "p1");
+  duelRanks.hidden = !(room && online && state?.phase === "playing" && myPlace && friendPlace);
+  if (!duelRanks.hidden) {
+    duelRanks.dataset.seat = mine;
+    setLabel("myPlace", "我第 " + myPlace);
+    setLabel("friendPlace", "好友第 " + friendPlace);
+  }
   const ids = new Set(sorted.map(s => s.id));
   for (const [id, row] of rankRows) {
     if (!ids.has(id)) { row.remove(); rankRows.delete(id); }
@@ -219,9 +229,11 @@ function render() {
   const rewardStatus = byId("rewardStatus");
   rewardStatus.hidden = !reward;
   if (reward) {
-    rewardStatus.dataset.active = String(reward.active);
+    const empty = reward.active && !state.game.food.some(fruit => fruit.kind === "bonus");
+    rewardStatus.dataset.active = String(reward.active && !empty);
     const seconds = Math.ceil(reward.remainingMs / 1000);
-    setLabel("rewardStatus", (reward.active ? "限时星果 · " : "下轮星果 · ") + seconds + " 秒");
+    const next = Number.isFinite(reward.nextWaveInMs) ? " · 下轮 " + Math.ceil(reward.nextWaveInMs / 1000) + " 秒" : "";
+    setLabel("rewardStatus", empty ? "本轮已摘完" + next : (reward.active ? "限时星果 · " : "下轮星果 · ") + seconds + " 秒");
   }
   renderStats(state?.game?.snakes ?? [], mySeat);
   for (const [seat, scoreId, playerId] of [["p1", "scoreOne", "playerOne"], ["p2", "scoreTwo", "playerTwo"]]) {

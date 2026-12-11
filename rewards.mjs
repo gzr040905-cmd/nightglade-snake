@@ -20,11 +20,15 @@ function clearance(game, point) {
 }
 
 function spawnWave(game, wave, width, height) {
+  const duelOpening = wave === 0 && game.cols === width && game.rows === height && game.snakes.some(s => s.id === 'p2');
   for (const [i, [u, v]] of SECTORS.entries()) {
     // Mirror each pair for equal opening distances. Shift their sectors in later rounds.
     const phase = wave * 2.4 + i;
-    const cx = width * u + (wave ? 4 * Math.sin(phase) : 0);
-    const cy = height * v + (wave ? 3 * Math.cos(phase) : 0);
+    // The first duel pair straddles midfield. A lone player and later waves
+    // keep their usual foraging sectors, as do matches saved before expansion.
+    const middle = duelOpening && i === 0;
+    const cx = middle ? width/2 - 3.1 : width * u + (wave ? 4 * Math.sin(phase) : 0);
+    const cy = middle ? height/2 - 1.5 : height * v + (wave ? 3 * Math.cos(phase) : 0);
     let best = -Infinity, pair;
     for (let j = 0; j < 100; j++) {
       const r = 1.5 * Math.sqrt(j), angle = phase + j * 2.4;
@@ -71,5 +75,9 @@ export function rewardView(game, now, width, height) {
   const waveStart = game.startedAt + Math.floor(view.rewardPhase / 2) * CYCLE_MS;
   const deadline = waveStart + (active ? ACTIVE_MS : CYCLE_MS);
   const remainingMs = Math.max(0, Math.min(active ? ACTIVE_MS : CYCLE_MS - ACTIVE_MS, Math.ceil(deadline - now)));
-  return { food: view.food, status: { active, remainingMs } };
+  const status = { active, remainingMs };
+  if (game.cols === width && game.rows === height) {
+    status.nextWaveInMs = Math.max(0, Math.min(CYCLE_MS, Math.ceil(waveStart + CYCLE_MS - now)));
+  }
+  return { food: view.food, status };
 }

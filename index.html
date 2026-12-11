@@ -86,6 +86,7 @@
 
         <div class="playfield">
           <canvas id="arena" width="960" height="560" aria-label="夜光花园竞技场，用鼠标、摇杆或拖动控制蛇头方向"></canvas>
+          <output id="duelRanks" class="duel-places" aria-label="双方场上名次" aria-live="off" hidden><span id="myPlace"></span><i aria-hidden="true">·</i><span id="friendPlace"></span></output>
           <div class="field-readouts">
             <div class="meters">
               <div class="meter evolution">
@@ -119,10 +120,10 @@
             <li><canvas data-fruit="pear" width="80" height="80" aria-hidden="true"></canvas><div><b>金梨</b><small>3 分</small></div></li>
             <li><canvas data-fruit="starfruit" width="80" height="80" aria-hidden="true"></canvas><div><b>限时星果</b><small>5 分</small></div></li>
           </ul>
-          <p class="fruit-tip">普通果常常四颗排成短弧，顺着果串走，有时能在末端找到金梨。</p>
+          <p class="fruit-tip">普通果每串 4–6 颗，沿着弯道吃到末端就能找到金梨。</p>
           <div class="fallen-fruit">
             <canvas data-fruit="grape" data-dropped width="80" height="80" aria-hidden="true"></canvas>
-            <div><b>掉落果</b><span>蛇倒下时散落，果实两侧带蓝鳞。每颗分值不一，捡到几分就长几节。</span></div>
+            <div><b>掉落果</b><span>蛇倒下时沿身体散落带双鳞的果实，尾端会闪一下。每颗分值不一，捡到几分就长几节。</span></div>
           </div>
         </div>
         <details class="form-guide">
@@ -167,7 +168,7 @@
       <dt>盘旋转向</dt><dd>手机上拖动摇杆，沿摇杆外缘绕一圈，蛇就会跟着转圈，也可以直接拖动场地。电脑移动鼠标引导蛇头，按住 Q / E 向左或向右盘旋，WASD 和方向键也能操控。</dd>
       <dt>果实图鉴</dt><dd class="fruit-sheet" data-fruit-guide-copy></dd>
       <dt>冲刺与进化</dt><dd>按住冲刺键或空格消耗体力提速，松开后恢复。吃果实得几分，蛇身就长几节。达到 6、16 分时改变形态，蛇身节数没有上限。</dd>
-      <dt>奖励模式</dt><dd>开局会结出 6 颗限时星果，只保留 15 秒。之后每 45 秒结出新一轮。</dd>
+      <dt>奖励模式</dt><dd>开局会结出 6 颗限时星果，只保留 15 秒，之后每 45 秒结出新一轮。光圈标出最近的一颗，出屏时沿星果箭头找。</dd>
       <dt>碰撞与掉落</dt><dd>撞到边界或其他蛇的身体会扣 2 分，两颗蛇头相撞时双方都会倒下。蛇越长，沿途散落的果实越多，谁都可以捡。</dd>
       <dt>好友联机</dt><dd>两人打开同一邀请。房主请把游戏留在前台，部分网络可能无法直连。</dd>
   <dt>无尽对战</dt><dd>倒下后约 1.5 秒重生。重生时会获得 1.2 秒护盾，能穿过其他蛇，仍要避开边界。</dd>

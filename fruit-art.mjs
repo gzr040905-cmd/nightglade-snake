@@ -83,6 +83,9 @@ function starOutline(c,r) {
 }
 
 function starfruit(c) {
+  const glow=c.createRadialGradient(0,0,12,0,0,37);
+  glow.addColorStop(0,'#fff4a9ab'); glow.addColorStop(.7,'#fff9cb82'); glow.addColorStop(1,'#fff6af00');
+  oval(c,0,0,37,37,glow);
   c.save(); c.translate(1.4,4);
   starOutline(c,27); ink(c,'#d8ad50','#88783d',3.1); c.restore();
   starOutline(c,27); ink(c,'#f3d572','#8d883e',2.7);
@@ -100,11 +103,13 @@ function starfruit(c) {
 function fallenScales(c) {
   for(const side of [-1,1]){
     c.save(); c.scale(side,1);
-    c.beginPath(); c.moveTo(28,3); c.quadraticCurveTo(29,21,12,29);
+    // The pointed scales break the fruit silhouette even at phone size.
+    c.beginPath(); c.moveTo(35,-4); c.quadraticCurveTo(31,16,25,21);
+    c.lineTo(29,17); c.quadraticCurveTo(26,25,12,30);
     c.lineTo(4,25); c.lineTo(10,21); c.lineTo(8,18);
-    c.quadraticCurveTo(20,17,28,3); c.closePath();
-    ink(c,side<0?'#72b5b8':'#aed0df','#385e70',2.6);
-    c.beginPath(); c.moveTo(23,13); c.quadraticCurveTo(20,21,12,24);
+    c.quadraticCurveTo(20,17,35,-4); c.closePath();
+    ink(c,side<0?'#72b5b8':'#aed0df','#385e70',3.2);
+    c.beginPath(); c.moveTo(28,8); c.quadraticCurveTo(22,20,12,24);
     c.lineWidth=1.8; c.strokeStyle='#e1fff4'; c.stroke(); c.restore();
   }
 }

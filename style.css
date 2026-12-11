@@ -146,6 +146,14 @@ h1 { margin: 6px 0 9px; color: #143f30; font: 700 clamp(52px, 5.2vw, 84px)/1.12 
 .hud-time i { width: 14px; height: 14px; }
 .hud-time strong { color: #2b5144; font: 600 13px var(--mono); }
 .playfield { position: relative; isolation: isolate; overflow: hidden; background: #b4ce89; }
+.duel-places {
+  position: absolute; top: var(--rank-top, 88px); right: var(--rank-right, 10px);
+  display: flex; gap: 5px; align-items: center; white-space: nowrap; pointer-events: none;
+  padding: 3px 6px; border: 1px solid #a6b69a; border-radius: 5px;
+  background: #fffcebf2; color: #305948; font: 700 11px/1.25 var(--font); font-variant-numeric: tabular-nums;
+}
+.duel-places i { color: #8b9d81; font-style: normal; }
+.duel-places[data-seat="p1"] #friendPlace, .duel-places[data-seat="p2"] #myPlace { color: #694771; }
 #arena { display: block; width: 100%; height: clamp(270px, 32vw, 435px); background: #b4ce89; touch-action: pan-y; }
 
 .score-strip, .match-menu-button, .hud-time, .field-readouts, .rank-panel, .touch-deck, .desk-boost { display: none; }

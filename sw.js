@@ -1,6 +1,6 @@
 const scope = self.registration.scope;
 const prefix = "coil-offline:" + scope + ":";
-const cacheName = prefix + "3ecb83313101b0f93ac02081";
+const cacheName = prefix + "fce057d33ffbe8cf2fd39f6f";
 const home = new URL("./", scope).href;
 const index = new URL("index.html", scope).href;
 const files = ["arena.js","art.js","bot-brain.mjs","client.js","engine.mjs","fruit-art.mjs","glade-world.webp","index.html","night-garden-small.webp","night-garden.webp","peer-room.mjs","peerjs.min.js","rewards.mjs","style.css","trail-wire.mjs","world.mjs"];
